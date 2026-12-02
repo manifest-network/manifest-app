@@ -26,13 +26,6 @@ describe('Web3AuthContext', () => {
       },
     }));
 
-    mockModule('@web3auth/auth', () => ({
-      WEB3AUTH_NETWORK_TYPE: {
-        TESTNET: 'testnet',
-        MAINNET: 'mainnet',
-      },
-    }));
-
     mockModule('cosmos-kit', () => ({
       wallets: {
         for: jest.fn().mockReturnValue([]),

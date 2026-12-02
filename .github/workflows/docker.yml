@@ -18,6 +18,7 @@ on:
       - next.config.mjs
       - package.json
       - bun.lock
+      - 'patches/**'
       - scripts/update-version.js
       - .github/workflows/docker.yml
       - .github/workflows/_docker-build.yml

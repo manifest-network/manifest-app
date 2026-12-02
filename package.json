@@ -43,7 +43,8 @@
     "**/prismjs": "1.30.0",
     "**/js-yaml": "3.15.2",
     "**/postcss": "8.5.33",
-    "**/@web3auth/modal": "10.16.0",
+    "**/@web3auth/auth": "11.8.3",
+    "**/@web3auth/modal": "11.4.3",
     "**/viem": "2.48.4"
   },
   "dependencies": {
@@ -71,6 +72,7 @@
     "@types/react-syntax-highlighter": "15.5.13",
     "@types/sinonjs__fake-timers": "15.0.1",
     "@uidotdev/usehooks": "2.4.1",
+    "@web3auth/modal": "11.4.3",
     "axios": "1.21.1",
     "babel-plugin-glsl": "1.0.0",
     "bech32": "2.0.0",
@@ -132,5 +134,8 @@
   },
   "files": [
     "."
-  ]
+  ],
+  "patchedDependencies": {
+    "@cosmos-kit/web3auth@2.18.1": "patches/@cosmos-kit%2Fweb3auth@2.18.1.patch"
+  }
 }

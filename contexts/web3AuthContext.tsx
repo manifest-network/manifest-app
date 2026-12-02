@@ -5,7 +5,7 @@ import {
   Web3AuthWallet,
   makeWeb3AuthWallets,
 } from '@cosmos-kit/web3auth';
-import { WEB3AUTH_NETWORK_TYPE } from '@web3auth/auth';
+import type { WEB3AUTH_NETWORK_TYPE } from '@web3auth/modal';
 import { wallets as cosmosWallets } from 'cosmos-kit';
 import { ReactNode, createContext, useCallback, useMemo, useState } from 'react';
 

@@ -22,6 +22,21 @@ For more information on the Manifest Network and its modules, please visit the [
 2. Install dependencies
    - `bun install`
 
+Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requires Node.js 22 or later.
+
+### Web3Auth
+
+Social login uses Web3Auth Modal v11 through `@cosmos-kit/web3auth`. The Cosmos Kit adapter
+still targets v10, so `patches/@cosmos-kit%2Fweb3auth@2.18.1.patch` adapts fresh logins and
+restored sessions to `connection.ethereumProvider`, updates the provider type, and passes the
+mobile redirect/desktop popup mode to the SDK. Bun applies this patch during installation,
+including Docker builds. Recheck it when upgrading the Cosmos Kit adapter.
+
+Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
+when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs
+no dashboard changes. Before deployment, smoke-test social login, session restoration, signing,
+logout/account switching, and mobile redirect login with the existing project.
+
 ### .env
 
 ```

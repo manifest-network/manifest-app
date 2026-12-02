@@ -1,0 +1,59 @@
+diff --git a/esm/extension/utils.d.ts b/esm/extension/utils.d.ts
+index f20ffdfa8b74a4986e14bbf1dc56aba693e41075..20924a9da2eecd75746c095010227c0c3c057148 100644
+--- a/esm/extension/utils.d.ts
++++ b/esm/extension/utils.d.ts
+@@ -1,5 +1,5 @@
+ import { Ecies } from '@toruslabs/eccrypto';
+-import { SafeEventEmitterProvider, Web3Auth } from '@web3auth/modal';
++import { IProvider, Web3Auth } from '@web3auth/modal';
+ import { FromWorkerMessage, ToWorkerMessage, Web3AuthClientOptions } from './types';
+ export declare const WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY = "__cosmos-kit_web3auth_redirect_auto_connect";
+ export declare const listenOnce: (worker: Worker, callback: (message: FromWorkerMessage) => boolean | Promise<boolean>) => void;
+@@ -10,5 +10,5 @@ export declare const connectClientAndProvider: (isMobile: boolean, options: Web3
+     dontAttemptLogin?: boolean | undefined;
+ }) => Promise<{
+     client: Web3Auth;
+-    provider: SafeEventEmitterProvider | null;
++    provider: IProvider | null;
+ }>;
+diff --git a/esm/extension/utils.js b/esm/extension/utils.js
+index a705bcfda7825085cd98338d210c0cb6e93f7f4e..37cea4627be5480c64c3e300b5965204433d4447 100644
+--- a/esm/extension/utils.js
++++ b/esm/extension/utils.js
+@@ -71,14 +71,15 @@ export const hashObject = (object) => {
+     return Buffer.from(sha256(toUtf8(JSON.stringify(object, replacer))));
+ };
+ export const connectClientAndProvider = async (isMobile, options, { dontAttemptLogin = false } = {}) => {
+-    const client = new Web3Auth({
+-        ...options.client,
+-    });
+     // Popups are blocked by default on mobile browsers, so use redirect. Popup is
+     // safer for desktop browsers, so use that if not mobile.
+     const uxMode = options.forceType === 'redirect' || (isMobile && !options.forceType)
+         ? UX_MODE.REDIRECT
+         : UX_MODE.POPUP;
++    const client = new Web3Auth({
++        ...options.client,
++        uiConfig: { ...options.client.uiConfig, uxMode },
++    });
+     // If using redirect method while trying to login, set localStorage key
+     // indicating that we should try to reconnect to this wallet after the
+     // redirect on library init.
+@@ -97,14 +98,15 @@ export const connectClientAndProvider = async (isMobile, options, { dontAttemptL
+         Date.now() - startTime < timeout) {
+         await new Promise((resolve) => setTimeout(resolve, 100));
+     }
+-    let provider = client.connected ? client.provider : null;
++    let provider = client.connected ? client.connection?.ethereumProvider ?? null : null;
+     if (!client.connected && !dontAttemptLogin) {
+         try {
+             const loginHint = options.getLoginHint?.();
+-            provider = await client.connectTo(WALLET_CONNECTORS.AUTH, {
++            const connection = await client.connectTo(WALLET_CONNECTORS.AUTH, {
+                 authConnection: options.loginProvider,
+                 loginHint: loginHint,
+             });
++            provider = connection?.ethereumProvider ?? null;
+         }
+         catch (err) {
+             // Unnecessary error thrown during redirect, so log and ignore it.
