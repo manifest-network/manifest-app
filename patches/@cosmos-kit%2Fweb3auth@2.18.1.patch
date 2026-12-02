@@ -1,3 +1,128 @@
+diff --git a/esm/extension/client.d.ts b/esm/extension/client.d.ts
+index 70f2b0776e11c7b321083e2c5e4a0a1a0e28df8e..4b0f90f1bcca125be4c87fdc9916b890163b2df1 100644
+--- a/esm/extension/client.d.ts
++++ b/esm/extension/client.d.ts
+@@ -12,7 +12,7 @@ export declare class Web3AuthClient implements WalletClient {
+     constructor(env: DappEnv, options: Web3AuthClientOptions, getChain: (chainId: string) => Chain | undefined);
+     setLoginHint(hint: string): void;
+     getLoginHint(): string | undefined;
+-    ensureSetup(): Promise<void>;
++    ensureSetup(options?: { dontAttemptLogin?: boolean }): Promise<void>;
+     connect(_chainIds: string | string[]): Promise<void>;
+     disconnect(): Promise<void>;
+     getSimpleAccount(chainId: string): Promise<{
+diff --git a/esm/extension/client.js b/esm/extension/client.js
+index 6bd740419a1ee25ce1a61a5c2d787ba62c340965..968622fa7bc8f9faad5794f707c87939cd10e28b 100644
+--- a/esm/extension/client.js
++++ b/esm/extension/client.js
+@@ -1,6 +1,5 @@
+ import { makeADR36AminoSignDoc } from '@keplr-wallet/cosmos';
+ import * as eccrypto from '@toruslabs/eccrypto';
+-import { AUTH_CONNECTION } from '@web3auth/modal';
+ import { Web3AuthSigner } from './signer';
+ import { connectClientAndProvider, decrypt, sendAndListenOnce, WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, } from './utils';
+ // In case these get overwritten by an attacker.
+@@ -28,15 +27,10 @@ export class Web3AuthClient {
+     getLoginHint() {
+         return this.#loginHint;
+     }
+-    async ensureSetup() {
++    async ensureSetup({ dontAttemptLogin = false } = {}) {
+         if (this.ready) {
+             return;
+         }
+-        if ((this.#options?.loginProvider === AUTH_CONNECTION.EMAIL_PASSWORDLESS ||
+-            this.#options?.loginProvider === AUTH_CONNECTION.SMS_PASSWORDLESS) &&
+-            this.#loginHint === undefined) {
+-            throw new Error('Login hint is required for email/sms passwordless login');
+-        }
+         if (!this.#options) {
+             throw new Error('Web3Auth client not initialized');
+         }
+@@ -48,7 +42,10 @@ export class Web3AuthClient {
+         const { client, provider } = await connectClientAndProvider(this.env.device === 'mobile', {
+             ...this.#options,
+             getLoginHint: () => this.#loginHint,
+-        });
++        }, { dontAttemptLogin });
++        if (!provider) {
++            throw new Error(`No active ${this.#options.loginProvider} session. Please log in again.`);
++        }
+         // Get connected user info.
+         const userInfo = await client.getUserInfo();
+         // Get the private key.
+diff --git a/esm/extension/main-wallet.js b/esm/extension/main-wallet.js
+index 582922d7b3de0bdc85725e994cdc887eaab7e4ae..1f3fa4c5b84bfe7496388a5c4108c0b6b1bc8de5 100644
+--- a/esm/extension/main-wallet.js
++++ b/esm/extension/main-wallet.js
+@@ -38,31 +38,51 @@ export class Web3AuthWallet extends MainWalletBase {
+             if (typeof this.env === 'undefined') {
+                 throw new Error('Undefined env.');
+             }
+-            this.initClientDone(new Web3AuthClient(this.env, options, (chainId) => this.getChainWalletList().find((chainWallet) => chainWallet.chainId === chainId)?.chain));
+-            // Force connect to this wallet if the redirect auto connect key is set
+-            // and there is a wallet in the hash.
++            const client = new Web3AuthClient(this.env, options, (chainId) => this.getChainWalletList().find((chainWallet) => chainWallet.chainId === chainId)?.chain);
+             const redirectAutoConnect = localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
+-            if (redirectAutoConnect !== options.loginProvider) {
+-                return;
+-            }
+-            // Same logic used in `@web3auth/auth-adapter` >
+-            const redirectResult = getHashQueryParams();
+-            const shouldAutoConnect = Object.keys(redirectResult).length > 0 &&
+-                !!redirectResult.sessionId &&
++            const pendingRedirect = redirectAutoConnect === options.loginProvider;
++            const redirectResult = pendingRedirect ? getHashQueryParams() : {};
++            // v11's iframe flow returns nonce + loginParams instead of sessionId.
++            // The SDK validates and consumes the callback during init().
++            const shouldAutoConnect = pendingRedirect &&
++                !!(redirectResult.sessionId || (redirectResult.nonce && redirectResult.loginParams)) &&
+                 !redirectResult.error;
+-            if (shouldAutoConnect) {
++            const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
++            let restoreStoredWallet = localStorage.getItem(currentWalletKey) === this.walletName;
++            if (restoreStoredWallet && redirectAutoConnect && !pendingRedirect) {
++                // A redirect to a different login method takes precedence over
++                // the previous wallet. Only its client may consume the callback.
++                localStorage.removeItem(currentWalletKey);
++                restoreStoredWallet = false;
++            }
++            let restored = false;
++            if (shouldAutoConnect || restoreStoredWallet) {
+                 try {
+-                    await this.connect(true);
++                    // WalletManager restores accounts after initializing clients.
++                    // Check the session without starting OAuth before allowing its
++                    // normal connect path to run, including after a v10 upgrade.
++                    await client.ensureSetup({ dontAttemptLogin: true });
++                    restored = true;
+                 }
+                 catch (error) {
+-                    this.logger?.error(error);
++                    if (localStorage.getItem(currentWalletKey) === this.walletName) {
++                        localStorage.removeItem(currentWalletKey);
++                    }
++                    this.logger?.warn(error);
+                 }
+             }
+-            else {
+-                // Don't try to connect again if no hash query params ready. This
+-                // prevents auto-connect loops.
++            this.initClientDone(client);
++            if (pendingRedirect) {
+                 localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
+             }
++            if (shouldAutoConnect && restored) {
++                try {
++                    await this.connect(true);
++                }
++                catch (error) {
++                    this.logger?.error(error);
++                }
++            }
+         }
+         catch (error) {
+             this.initClientError(error);
 diff --git a/esm/extension/utils.d.ts b/esm/extension/utils.d.ts
 index f20ffdfa8b74a4986e14bbf1dc56aba693e41075..20924a9da2eecd75746c095010227c0c3c057148 100644
 --- a/esm/extension/utils.d.ts
@@ -17,10 +142,19 @@ index f20ffdfa8b74a4986e14bbf1dc56aba693e41075..20924a9da2eecd75746c095010227c0c
 +    provider: IProvider | null;
  }>;
 diff --git a/esm/extension/utils.js b/esm/extension/utils.js
-index a705bcfda7825085cd98338d210c0cb6e93f7f4e..37cea4627be5480c64c3e300b5965204433d4447 100644
+index a705bcfda7825085cd98338d210c0cb6e93f7f4e..4b5cd91d17b3abf1588e07b00a6b0bc908c83557 100644
 --- a/esm/extension/utils.js
 +++ b/esm/extension/utils.js
-@@ -71,14 +71,15 @@ export const hashObject = (object) => {
+@@ -1,7 +1,7 @@
+ import { sha256 } from '@cosmjs/crypto';
+ import { toUtf8 } from '@cosmjs/encoding';
+ import * as eccrypto from '@toruslabs/eccrypto';
+-import { CONNECTOR_STATUS, UX_MODE, WALLET_CONNECTORS, Web3Auth, } from '@web3auth/modal';
++import { AUTH_CONNECTION, CONNECTOR_STATUS, UX_MODE, WALLET_CONNECTORS, Web3Auth, } from '@web3auth/modal';
+ // If we connect to the Web3Auth client via redirect, set this key in
+ // localStorage to indicate that we should try to reconnect to this wallet
+ // after the redirect. This should be implemented by the WalletManagerProvider.
+@@ -71,40 +71,46 @@ export const hashObject = (object) => {
      return Buffer.from(sha256(toUtf8(JSON.stringify(object, replacer))));
  };
  export const connectClientAndProvider = async (isMobile, options, { dontAttemptLogin = false } = {}) => {
@@ -32,14 +166,28 @@ index a705bcfda7825085cd98338d210c0cb6e93f7f4e..37cea4627be5480c64c3e300b5965204
      const uxMode = options.forceType === 'redirect' || (isMobile && !options.forceType)
          ? UX_MODE.REDIRECT
          : UX_MODE.POPUP;
+-    // If using redirect method while trying to login, set localStorage key
+-    // indicating that we should try to reconnect to this wallet after the
+-    // redirect on library init.
 +    const client = new Web3Auth({
 +        ...options.client,
 +        uiConfig: { ...options.client.uiConfig, uxMode },
 +    });
-     // If using redirect method while trying to login, set localStorage key
-     // indicating that we should try to reconnect to this wallet after the
-     // redirect on library init.
-@@ -97,14 +98,15 @@ export const connectClientAndProvider = async (isMobile, options, { dontAttemptL
+     const usingRedirect = uxMode === UX_MODE.REDIRECT && !dontAttemptLogin;
+-    if (usingRedirect) {
+-        localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, options.loginProvider);
+-    }
+     await client.init();
+-    // Wait up to 10 seconds for the client to be ready or connected.
+-    // This is necessary on v10 because init() does not wait for the session to
+-    // be restored.
++    // Session restoration can finish after init(). In v11, connect-and-sign
++    // finishes in AUTHORIZED, while connect-only finishes in CONNECTED.
+     const timeout = 10000;
+     const startTime = Date.now();
+     while (client.status !== CONNECTOR_STATUS.READY &&
+         client.status !== CONNECTOR_STATUS.CONNECTED &&
++        client.status !== CONNECTOR_STATUS.AUTHORIZED &&
          Date.now() - startTime < timeout) {
          await new Promise((resolve) => setTimeout(resolve, 100));
      }
@@ -49,6 +197,16 @@ index a705bcfda7825085cd98338d210c0cb6e93f7f4e..37cea4627be5480c64c3e300b5965204
          try {
              const loginHint = options.getLoginHint?.();
 -            provider = await client.connectTo(WALLET_CONNECTORS.AUTH, {
++            // A restored passwordless session does not need the login hint that
++            // was held in memory before the redirect. Only a fresh login does.
++            if ((options.loginProvider === AUTH_CONNECTION.EMAIL_PASSWORDLESS ||
++                options.loginProvider === AUTH_CONNECTION.SMS_PASSWORDLESS) &&
++                !loginHint) {
++                throw new Error('Login hint is required for email/sms passwordless login');
++            }
++            if (usingRedirect) {
++                localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, options.loginProvider);
++            }
 +            const connection = await client.connectTo(WALLET_CONNECTORS.AUTH, {
                  authConnection: options.loginProvider,
                  loginHint: loginHint,
@@ -57,3 +215,21 @@ index a705bcfda7825085cd98338d210c0cb6e93f7f4e..37cea4627be5480c64c3e300b5965204
          }
          catch (err) {
              // Unnecessary error thrown during redirect, so log and ignore it.
+@@ -115,12 +121,16 @@ export const connectClientAndProvider = async (isMobile, options, { dontAttemptL
+             }
+             else {
+                 // Rethrow all other relevant errors.
++                if (usingRedirect) {
++                    localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
++                }
+                 throw err;
+             }
+         }
+     }
+     if (usingRedirect) {
+-        if (client.status === CONNECTOR_STATUS.CONNECTED) {
++        if (client.status === CONNECTOR_STATUS.CONNECTED ||
++            client.status === CONNECTOR_STATUS.AUTHORIZED) {
+             // On successful connection from a redirect, remove the localStorage key
+             // so we do not attempt to auto connect on the next page load.
+             localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);

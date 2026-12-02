@@ -28,14 +28,19 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 
 Social login uses Web3Auth Modal v11 through `@cosmos-kit/web3auth`. The Cosmos Kit adapter
 still targets v10, so `patches/@cosmos-kit%2Fweb3auth@2.18.1.patch` adapts fresh logins and
-restored sessions to `connection.ethereumProvider`, updates the provider type, and passes the
-mobile redirect/desktop popup mode to the SDK. Bun applies this patch during installation,
-including Docker builds. Recheck it when upgrading the Cosmos Kit adapter.
+restored sessions to `connection.ethereumProvider`, accepts v11's `AUTHORIZED` state, and passes
+the mobile redirect/desktop popup mode to the SDK. It restores passwordless sessions without
+requiring another login hint and recognizes both `sessionId` and `nonce`/`loginParams` redirect
+callbacks. Startup checks saved sessions without starting OAuth; an expired session clears the
+saved wallet selection so the user can explicitly log in again. Bun applies this patch during
+installation, including Docker builds. Recheck it when upgrading the Cosmos Kit adapter.
 
 Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs
 no dashboard changes. Before deployment, smoke-test social login, session restoration, signing,
-logout/account switching, and mobile redirect login with the existing project.
+logout/account switching, and mobile redirect login (including email/SMS) with the existing
+project. Also verify that opening the app with an expired or pre-upgrade session does not
+navigate away until the user selects a login method.
 
 ### .env
 
