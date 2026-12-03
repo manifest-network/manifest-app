@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import { WalletStatus } from 'cosmos-kit';
 
-import { WalletSection } from '@/components/wallet';
+import { IconWallet, WalletSection } from '@/components/wallet';
 import { clearAllMocks, mockModule } from '@/tests';
 
 describe('WalletSection connection status', () => {
@@ -10,6 +10,26 @@ describe('WalletSection connection status', () => {
     cleanup();
     clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  test('both restoring controls open the wallet modal', () => {
+    const openView = jest.fn();
+    mockModule('@cosmos-kit/react', () => ({
+      useChain: () => ({
+        status: WalletStatus.Connecting,
+        wallet: { name: 'web3auth_google' },
+        openView,
+      }),
+    }));
+    render(
+      <>
+        <WalletSection chainName="manifest" />
+        <IconWallet chainName="manifest" />
+      </>
+    );
+    fireEvent.click(screen.getByText('Connecting...'));
+    fireEvent.click(screen.getByLabelText('Open wallet connection'));
+    expect(openView).toHaveBeenCalledTimes(2);
   });
 
   test.each(['web3auth_google', 'web3auth_email_passwordless', 'keplr-extension'])(

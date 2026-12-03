@@ -42,7 +42,7 @@ export class SigningSession {
   ): Promise<SigningSession> {
     attempt.check();
     const privateKey = await withTimeout(
-      session.provider.request({ method: 'private_key' }),
+      attempt.read(session.provider.request({ method: 'private_key' })),
       60000,
       'Unable to prepare your signing wallet. Please try again.'
     );
@@ -60,18 +60,20 @@ export class SigningSession {
     try {
       let workerPublicKey: Buffer | undefined;
       await withTimeout(
-        sendAndListenOnce(
-          worker,
-          {
-            type: 'init_1',
-            payload: { publicKey: eccrypto.getPublic(clientPrivateKey).toString('hex') },
-          },
-          async data => {
-            if (data.type === 'init_error') throw new Error(data.payload.error);
-            if (data.type !== 'ready_1') return false;
-            workerPublicKey = await decrypt(clientPrivateKey, data.payload.encryptedPublicKey);
-            return true;
-          }
+        attempt.read(
+          sendAndListenOnce(
+            worker,
+            {
+              type: 'init_1',
+              payload: { publicKey: eccrypto.getPublic(clientPrivateKey).toString('hex') },
+            },
+            async data => {
+              if (data.type === 'init_error') throw new Error(data.payload.error);
+              if (data.type !== 'ready_1') return false;
+              workerPublicKey = await decrypt(clientPrivateKey, data.payload.encryptedPublicKey);
+              return true;
+            }
+          )
         ),
         10000,
         'Signing worker timed out. Please try again.'
@@ -84,16 +86,18 @@ export class SigningSession {
       );
       attempt.check();
       await withTimeout(
-        sendAndListenOnce(
-          worker,
-          {
-            type: 'init_2',
-            payload: { encryptedPrivateKey },
-          },
-          data => {
-            if (data.type === 'init_error') throw new Error(data.payload.error);
-            return data.type === 'ready_2';
-          }
+        attempt.read(
+          sendAndListenOnce(
+            worker,
+            {
+              type: 'init_2',
+              payload: { encryptedPrivateKey },
+            },
+            data => {
+              if (data.type === 'init_error') throw new Error(data.payload.error);
+              return data.type === 'ready_2';
+            }
+          )
         ),
         10000,
         'Signing worker timed out. Please try again.'

@@ -498,7 +498,7 @@ export const TailwindModal: React.FC<
                     continue: 'Your login is ready. Continue to open the sign-in window.',
                     interactive:
                       'Complete sign-in in the login window. You can cancel to return to the wallet list.',
-                    finishing: 'Sign-in completed. Preparing your wallet…',
+                    finishing: 'Preparing your wallet. Cancelling will sign you out…',
                   }[operation.stage.kind]
                 : 'Restoring your saved session…';
           } else {

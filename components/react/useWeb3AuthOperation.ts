@@ -67,18 +67,17 @@ export function useWeb3AuthOperation() {
       void wallet
         .disconnect()
         .then(() => {
-          if (owner.current !== operation) return;
           if (
+            owner.current === operation &&
             wallet.client instanceof Web3AuthClient &&
             wallet.client.logoutResult.kind === 'remote-error'
           )
             wallet.setError(
-              new Error(
-                'Disconnected on this device. Remote logout failed; reconnect when your connection is available to finish signing out.'
-              )
+              new Error(`Disconnected on this device. ${wallet.client.logoutResult.error.message}`)
             );
         })
         .catch(error => {
+          console.error('Wallet disconnect failed:', error);
           if (owner.current === operation) wallet.setError(asError(error));
         })
         .finally(() => {

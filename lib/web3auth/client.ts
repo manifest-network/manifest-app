@@ -2,7 +2,7 @@ import type { Chain } from '@chain-registry/types';
 import type { DappEnv, WalletClient } from '@cosmos-kit/core';
 import { makeADR36AminoSignDoc } from '@keplr-wallet/cosmos';
 
-import { Attempt, SessionCoordinator, withTimeout } from './operation';
+import { Attempt, SessionCoordinator, UnsettledSessionError } from './operation';
 import {
   WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY,
   loginBrowserSession,
@@ -107,7 +107,6 @@ export class Web3AuthClient implements WalletClient {
                   intent.interaction?.prompt
                 ),
               };
-        attempt.check();
         if (result.kind === 'absent') return { kind: 'absent' as const };
         let signing: SigningSession | undefined;
         try {
@@ -124,10 +123,13 @@ export class Web3AuthClient implements WalletClient {
               await result.session.logout();
             } catch (logoutError) {
               this.#logout = { kind: 'remote-error', error: asError(logoutError) };
+              if (logoutError instanceof UnsettledSessionError) throw logoutError;
             }
             throw new LoginCancelledError();
           }
           throw error;
+        } finally {
+          result.session.dispose();
         }
       })
       .finally(() => {
@@ -158,16 +160,18 @@ export class Web3AuthClient implements WalletClient {
     localStorage.setItem(logoutKey(this.#options), 'true');
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     this.#logout = pending ? { kind: 'cancelled' } : { kind: 'disconnected' };
-    if (pending) return (this.#disconnectTask = Promise.resolve());
     const task = this.#coordinator.logout(this, attempt =>
       logoutBrowserSession(this.env.device === 'mobile', this.#options, attempt)
     );
-    // Keep the coordinator occupied until remote work actually finishes, even
-    // when the UI's bounded wait has ended. Repeated disconnects remain idempotent.
-    this.#disconnectTask = withTimeout(task, 60000, 'Remote logout timed out.').catch(error => {
+    const disconnect = task.catch(error => {
       this.#logout = { kind: 'remote-error', error: asError(error) };
+      if (this.#disconnectTask === disconnect) this.#disconnectTask = undefined;
+      console.error('Remote wallet logout failed:', asError(error).message);
     });
-    return this.#disconnectTask;
+    this.#disconnectTask = disconnect;
+    // A cancelled popup still owns its eventual result. Cleanup is queued now,
+    // including when cancellation happened before an old Auth session was read.
+    return pending ? Promise.resolve() : this.#disconnectTask;
   }
 
   #signing(): SigningSession {

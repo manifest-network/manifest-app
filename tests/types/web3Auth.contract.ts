@@ -3,7 +3,7 @@ import type { IProvider, Web3Auth } from '@web3auth/modal';
 
 import type { Web3AuthOperationView } from '@/components/react/useWeb3AuthOperation';
 import type { Web3AuthClient } from '@/lib/web3auth/client';
-import { Attempt } from '@/lib/web3auth/operation';
+import { Attempt, UnsettledSessionError } from '@/lib/web3auth/operation';
 import { AuthorizedSession, type UserInfo } from '@/lib/web3auth/sdk';
 import { SigningSession } from '@/lib/web3auth/signing';
 import { type LoginRequest, type RestoreResult, loginRequest } from '@/lib/web3auth/types';
@@ -35,6 +35,10 @@ const uncheckedHint: LoginRequest = {
 SigningSession.prepare(sdk, new Attempt(), async () => true);
 // @ts-expect-error Authorization capabilities cannot be directly constructed.
 new AuthorizedSession(sdk, provider, userInfo);
+// @ts-expect-error Authorization must retain a resource owner for SDK cleanup.
+AuthorizedSession.from(sdk);
+// @ts-expect-error An unsettled mutation must carry the work that still owns the session.
+new UnsettledSessionError('Remote cleanup is pending');
 // @ts-expect-error Matching public fields cannot forge the authorization capability.
 const forged: AuthorizedSession = { sdk, provider, userInfo, async logout() {} };
 // @ts-expect-error Absence is an outcome, not a session containing a provider.

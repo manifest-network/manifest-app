@@ -9,7 +9,8 @@ import {
 } from '@web3auth/modal';
 
 import { duringRedirect, openWithUserActivation } from './browser';
-import { Attempt, withTimeout } from './operation';
+import { Attempt, UnsettledSessionError, withTimeout } from './operation';
+import { SdkResources } from './resources';
 import { type LoginRequest, type PopupPrompt, type Web3AuthClientOptions, asError } from './types';
 
 export const WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY = '__cosmos-kit_web3auth_redirect_auto_connect';
@@ -76,14 +77,24 @@ function storedAuthSession(sdk: Web3Auth) {
   };
 }
 
-async function clearSession(sdk: Web3Auth, cleanup: boolean): Promise<void> {
+async function clearSession(resources: SdkResources): Promise<void> {
+  const { sdk } = resources;
   // Connector disconnection and Auth logout are distinct SDK states. In
   // particular, SDK.logout cannot clear an Auth session after failed rehydration.
   const auth = storedAuthSession(sdk);
-  if (sdk.connected) await sdk.logout({ cleanup });
-  else if (auth) await auth.logout();
-  if (auth?.sessionId || storedAuthSession(sdk))
-    throw new Error('The previous login could not be cleared. Please try signing out again.');
+  const task = resources.mutation(
+    (async () => {
+      // Keep connector references until resource cleanup. cleanup:true discards
+      // the iframe reference without removing the iframe from the document.
+      if (sdk.connected) await sdk.logout({ cleanup: false });
+      else if (auth) await auth.logout();
+      if (auth?.sessionId || storedAuthSession(sdk))
+        throw new Error('The previous login could not be cleared. Please try signing out again.');
+    })()
+  );
+  const message =
+    'Remote logout is still pending. Please wait and retry, or reload this page before signing in.';
+  await withTimeout(task, 60000, message, () => new UnsettledSessionError(message, task));
 }
 
 // Construction checks the SDK boundary once. Signing code only accepts this
@@ -93,9 +104,11 @@ export class AuthorizedSession {
   private constructor(
     readonly sdk: Web3Auth,
     readonly provider: IProvider,
-    readonly userInfo: UserInfo
+    readonly userInfo: UserInfo,
+    private readonly resources: SdkResources
   ) {}
-  static async from(sdk: Web3Auth): Promise<AuthorizedSession> {
+  static async from(resources: SdkResources): Promise<AuthorizedSession> {
+    const { sdk } = resources;
     if (!usable(sdk) || !sdk.connection?.ethereumProvider) {
       throw new Error('The login did not provide a signing wallet. Please try again.');
     }
@@ -104,10 +117,13 @@ export class AuthorizedSession {
       60000,
       'Unable to read your login session. Please try again.'
     );
-    return new AuthorizedSession(sdk, sdk.connection.ethereumProvider, userInfo);
+    return new AuthorizedSession(sdk, sdk.connection.ethereumProvider, userInfo, resources);
   }
-  async logout(cleanup = true): Promise<void> {
-    await clearSession(this.sdk, cleanup);
+  async logout(): Promise<void> {
+    await clearSession(this.resources);
+  }
+  dispose(): void {
+    this.resources.dispose();
   }
 }
 
@@ -115,13 +131,14 @@ async function initialize(
   isMobile: boolean,
   options: Web3AuthClientOptions,
   attempt: Attempt
-): Promise<Web3Auth> {
+): Promise<SdkResources> {
   attempt.check();
   const uxMode =
     options.forceType === 'redirect' || (isMobile && !options.forceType)
       ? UX_MODE.REDIRECT
       : UX_MODE.POPUP;
   const sdk = new Web3Auth({ ...options.client, uiConfig: { ...options.client.uiConfig, uxMode } });
+  const resources = new SdkResources(sdk);
   const controller = new AbortController();
   await new Promise<void>((resolve, reject) => {
     let started = false;
@@ -142,6 +159,7 @@ async function initialize(
       attempt.signal.removeEventListener('abort', cancel);
       if (error) {
         controller.abort();
+        resources.dispose();
         reject(error);
       } else resolve();
     };
@@ -149,7 +167,7 @@ async function initialize(
       if (!started) return;
       if (rehydrationError) {
         // The real connector emits this for an expired cached auth session.
-        // A failed connection with a still-present session remains retryable.
+        // A failed connection with a still-present session is an error, not absence.
         const hasSession = storedAuthSession(sdk);
         if (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected && !hasSession) {
           try {
@@ -161,6 +179,7 @@ async function initialize(
         } else finish(rehydrationError);
       } else if (usable(sdk)) finish();
       else if (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected) {
+        if (resources.authInitializing) return;
         try {
           ReadyAuth.from(sdk);
           finish();
@@ -184,15 +203,22 @@ async function initialize(
     sdk.on(CONNECTOR_EVENTS.ERRORED, fail);
     sdk.on(CONNECTOR_EVENTS.REHYDRATION_ERROR, rehydrationFailed);
     attempt.signal.addEventListener('abort', cancel, { once: true });
+    resources.onChange = check;
     Promise.resolve()
       .then(() => sdk.init({ signal: controller.signal }))
       .then(() => {
         started = true;
         check();
-      }, fail);
+      }, fail)
+      .finally(() => resources.initialized());
   });
-  attempt.check();
-  return sdk;
+  try {
+    attempt.check();
+    return resources;
+  } catch (error) {
+    resources.dispose();
+    throw error;
+  }
 }
 
 export async function restoreBrowserSession(
@@ -204,17 +230,26 @@ export async function restoreBrowserSession(
     // No SDK initialization is needed, so represent absence without a login client.
     return { kind: 'absent' };
   }
-  const sdk = await initialize(isMobile, options, attempt);
-  if (!sdk.connected) {
-    if (storedAuthSession(sdk))
-      throw new Error('Unable to restore the saved login session. Please sign in again.');
-    return { kind: 'absent' };
+  const resources = await initialize(isMobile, options, attempt);
+  const { sdk } = resources;
+  try {
+    if (!sdk.connected) {
+      if (storedAuthSession(sdk))
+        throw new Error('Unable to restore the saved login session. Please sign in again.');
+      resources.dispose();
+      return { kind: 'absent' };
+    }
+    const session = await AuthorizedSession.from(resources);
+    if (session.userInfo.authConnection !== options.loginProvider) {
+      throw new Error(
+        'The saved session belongs to a different login method. Please connect again.'
+      );
+    }
+    return { kind: 'present', session };
+  } catch (error) {
+    resources.dispose();
+    throw error;
   }
-  const session = await AuthorizedSession.from(sdk);
-  if (session.userInfo.authConnection !== options.loginProvider) {
-    throw new Error('The saved session belongs to a different login method. Please connect again.');
-  }
-  return { kind: 'present', session };
 }
 
 export async function loginBrowserSession(
@@ -224,37 +259,38 @@ export async function loginBrowserSession(
   attempt: Attempt,
   prompt?: PopupPrompt
 ): Promise<AuthorizedSession> {
-  const sdk = await initialize(isMobile, options, attempt);
-  // A typed passwordless request always authenticates the supplied hint. We do
-  // not infer identity from undocumented phone/email formatting in getUserInfo.
-  if (sdk.connected) {
-    const session = await AuthorizedSession.from(sdk);
-    if (
-      request.kind === 'social' &&
-      session.userInfo.authConnection === request.provider &&
-      !localStorage.getItem(logoutKey(options))
-    ) {
-      return session;
-    }
-  }
-  await clearSession(sdk, false);
-  attempt.check();
+  const resources = await initialize(isMobile, options, attempt);
+  const { sdk } = resources;
   const redirect = options.forceType === 'redirect' || (isMobile && !options.forceType);
-  if (redirect) {
-    // Redirect connectTo never returns on this page. Allow the new callback to
-    // restore only after any old connected session has been logged out above.
-    localStorage.removeItem(logoutKey(options));
-    // Persist only the configured method, never data from a passwordless request.
-    localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, options.loginProvider);
-  }
   try {
+    // A typed passwordless request always authenticates the supplied hint. We do
+    // not infer identity from undocumented phone/email formatting in getUserInfo.
+    if (sdk.connected) {
+      const session = await AuthorizedSession.from(resources);
+      if (
+        request.kind === 'social' &&
+        session.userInfo.authConnection === request.provider &&
+        !localStorage.getItem(logoutKey(options))
+      ) {
+        return session;
+      }
+    }
+    await clearSession(resources);
+    attempt.check();
+    if (redirect) {
+      // Redirect connectTo never returns on this page. Allow the new callback to
+      // restore only after any old connected session has been logged out above.
+      localStorage.removeItem(logoutKey(options));
+      // Persist only the configured method, never data from a passwordless request.
+      localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, options.loginProvider);
+    }
     // The SDK owns popup completion/cancellation. A second timer would abandon
     // an OTP/MFA flow while it can still persist a successful session.
     const ready = ReadyAuth.from(sdk);
     const open = () => ready.open(request, attempt);
     if (redirect) await duringRedirect(open, attempt);
     else await openWithUserActivation(open, attempt, prompt);
-    const session = await AuthorizedSession.from(sdk);
+    const session = await AuthorizedSession.from(resources);
     if (attempt.signal.aborted) {
       await session.logout();
       attempt.check();
@@ -267,6 +303,7 @@ export async function loginBrowserSession(
     if (redirect) localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     return session;
   } catch (error) {
+    resources.dispose();
     if (redirect) localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     throw asError(error);
   }
@@ -277,6 +314,10 @@ export async function logoutBrowserSession(
   options: Web3AuthClientOptions,
   attempt: Attempt
 ): Promise<void> {
-  const sdk = await initialize(isMobile, options, attempt);
-  await clearSession(sdk, true);
+  const resources = await initialize(isMobile, options, attempt);
+  try {
+    await clearSession(resources);
+  } finally {
+    resources.dispose();
+  }
 }

@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, spyOn, test } from 'bun:test';
 
 import { duringRedirect, openWithUserActivation } from '../browser';
-import { Attempt } from '../operation';
+import { Attempt, withTimeout } from '../operation';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -93,6 +93,7 @@ test('an expired browser gesture without a UI prompt fails before opening OAuth'
 test.each(['Popup blocked', 'Network unavailable'])(
   'a browser reporting active grants a fresh click only after an explicit popup-blocked error: %s',
   async message => {
+    const attempt = new Attempt();
     const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
     Object.defineProperty(navigator, 'userActivation', {
       configurable: true,
@@ -108,7 +109,8 @@ test.each(['Popup blocked', 'Network unavailable'])(
         resume = continuation;
         return () => {};
       });
-      const login = openWithUserActivation(open, new Attempt(), prompt);
+      const login = openWithUserActivation(open, attempt, prompt);
+      void login.catch(() => {});
       if (message === 'Popup blocked') {
         await Promise.resolve();
         expect(prompt).toHaveBeenCalledTimes(1);
@@ -117,11 +119,14 @@ test.each(['Popup blocked', 'Network unavailable'])(
         expect(open).toHaveBeenCalledTimes(2);
         expect(await login).toBe('connected');
       } else {
-        await expect(login).rejects.toThrow(message);
+        await expect(
+          withTimeout(login, 250, 'Unexpected login retry did not settle')
+        ).rejects.toThrow(message);
         expect(prompt).not.toHaveBeenCalled();
         expect(open).toHaveBeenCalledTimes(1);
       }
     } finally {
+      attempt.cancel();
       if (activation) Object.defineProperty(navigator, 'userActivation', activation);
       else Reflect.deleteProperty(navigator, 'userActivation');
     }

@@ -27,9 +27,9 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 ### Web3Auth
 
 Social login uses Web3Auth Modal v11 through the application-owned TypeScript adapter in
-`lib/web3auth/`. `@cosmos-kit/web3auth` supplies its unchanged signing worker, encrypted worker
-transport, and Cosmos signer. The only Bun patch is the small Cosmos Kit core `restore()` hook
-for initial account restoration. The adapter also keeps Cosmos Kit mount and sync connections silent;
+`lib/web3auth/`. `@cosmos-kit/web3auth` supplies its signing worker, encrypted worker
+transport, and Cosmos signer. Two small Bun patches add the Cosmos Kit core `restore()` hook
+and replace the signer's timestamp request IDs with a counter shared across chains. The adapter keeps Cosmos Kit mount and sync connections silent;
 only the modal calls `connectFromUser()`, which supplies a typed login request.
 
 The lifecycle contract is explicit:
@@ -53,12 +53,27 @@ cannot close every provider's window; close that window before starting another 
 
 The client is available before restoration starts. Concurrent clicks share preparation; an
 explicit click can retry a failed silent restore. Logout is idempotent across chain callers,
-and new login requests wait for preparation, signing setup, or remote cleanup. Only an open interactive login rejects another method immediately. Session disposal clears every
+and new login requests wait for preparation, signing setup, or remote cleanup. An open interactive login rejects another method immediately. Session disposal clears every
 chain wallet's cached signer and connected account, including when remote logout fails or an email/SMS hint changes.
 The modal uses a discriminated union for preparation, Continue, interaction, wallet setup, and sign-out. Every asynchronous UI completion must still own its operation; an old logout cannot close or replace a new login. Web3Auth logout does not remount `ChainProvider`. If preparation consumes browser user activation, a one-shot
 Continue button opens the popup directly from a fresh click; cancelling revokes that continuation. An explicit popup-blocked failure also offers Continue using the same SDK instance. Auth connector readiness is checked separately from SDK readiness, and a login must synchronously acknowledge startup with the pinned SDK’s `CONNECTING` event before it can own interaction.
 An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration reports that the user must sign in again; SDK cached-connector clearing means reload alone need not rehydrate it. Login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
+
+Remote session clearing has a 60-second deadline in both login and logout. The SDK cannot abort
+logout and can clear shared storage after its network request returns, so a timeout carries its
+outstanding promise into the coordinator's `draining` state. Queued and subsequent logins fail
+with a wait/reload message instead of hanging or racing that mutation. Once it settles, login
+can be retried without reloading. Failed logout can also be retried and is logged even after
+the modal closes. Cancelling a replacement login schedules cleanup of the old stored session.
+
+SDK resources belong to an explicit scope, released after worker handoff, absence, failed or
+cancelled initialization, and logout. Cleanup retains connector references until iframe teardown;
+late connector initialization triggers cleanup again. Auth initialization is observed separately
+from SDK READY, which another connector can emit early. Private-key reads and worker handshakes
+race local cancellation; a late response cannot grant signing authority. Both wallet controls
+open the modal during restoration so the user can cancel or choose another wallet.
+
 Both `sessionId` and `nonce`/`loginParams` callbacks are consumed by the SDK. The adapter consumes a rejected callback before offering another login, preserving unrelated URL parameters and history state. A transient return-path failure retains the redirect marker
 for reload/retry; Back without a callback or session clears it quietly. Returning to an unresolved
 redirect through the back/forward cache reloads the document, preventing an abandoned SDK from
@@ -71,7 +86,7 @@ tests. CI runs both. Real `ChainProvider`, `useChain`, repository, and modal tes
 Upstream limitation: Auth v11 clears its session when token refresh fails, including some network failures. Once it has removed that session, the adapter cannot distinguish the cause from expiry and may report absence. Failures that the SDK surfaces without removing its session remain visible and preserve the saved selection.
 
 Dependabot ignores `@web3auth/*`, `@cosmos-kit/web3auth`, and `@cosmos-kit/core`: update their
-pins and the core patch together, then validate the lifecycle and browser flows.
+pins and both patches together, then validate the lifecycle and browser flows.
 
 Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs

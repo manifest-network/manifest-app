@@ -75,7 +75,10 @@ export const WalletSection: React.FC<WalletSectionProps> = ({ chainName }) => {
   const _renderWalletContent = useMemo(() => {
     if (localStatus === WalletStatus.Connecting) {
       return (
-        <button className="btn w-full border-0 btn-gradient animate-pulse text-white">
+        <button
+          onClick={openView}
+          className="btn w-full border-0 btn-gradient animate-pulse text-white"
+        >
           <svg
             className="w-5 h-5 mr-3 animate-spin"
             xmlns="http://www.w3.org/2000/svg"
@@ -191,7 +194,11 @@ export const IconWallet: React.FC<WalletSectionProps> = ({ chainName }) => {
 
   if (status === WalletStatus.Connecting) {
     return (
-      <button className="flex justify-center items-center w-8 h-8">
+      <button
+        onClick={openView}
+        aria-label="Open wallet connection"
+        className="flex justify-center items-center w-8 h-8"
+      >
         <svg
           className="w-8 h-8 text-primary animate-spin"
           xmlns="http://www.w3.org/2000/svg"

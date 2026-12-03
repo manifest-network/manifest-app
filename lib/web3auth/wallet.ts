@@ -27,6 +27,9 @@ const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
 export class Web3AuthChainWallet extends ChainWalletBase {
   readonly #connections = new Set<Attempt>();
   readonly #updates = new Set<Attempt>();
+  finishRestoring(): void {
+    if (!this.#connections.size && !this.#updates.size && this.isWalletConnecting) this.reset();
+  }
   cancelConnections(): void {
     for (const attempt of this.#connections) attempt.cancel();
     this.invalidate();
@@ -93,7 +96,10 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       const result = await preparation;
       attempt.check();
       if (result?.kind === 'absent') {
-        this.reset();
+        if (this.mainWallet?.state === State.Error) {
+          this.setState(State.Error);
+          this.setMessage(this.mainWallet.message);
+        } else this.reset();
         this.#clearSavedSelection();
         return;
       }
@@ -208,7 +214,6 @@ export class Web3AuthWallet extends MainWalletBase {
     if (!this.#restoration) {
       const attempt = new Attempt();
       this.#restoreAttempt = attempt;
-      const selection = localStorage.getItem(currentWalletKey);
       const preparation = client.restore();
       for (const wallet of [this, ...this.getChainWalletList()]) {
         wallet.setState(State.Pending);
@@ -217,7 +222,8 @@ export class Web3AuthWallet extends MainWalletBase {
       this.#restoration = preparation
         .then(result => {
           attempt.check();
-          if (localStorage.getItem(currentWalletKey) !== selection) {
+          const selection = localStorage.getItem(currentWalletKey);
+          if (selection && selection !== this.walletName) {
             void this.disconnect();
             return false;
           }
@@ -233,6 +239,12 @@ export class Web3AuthWallet extends MainWalletBase {
             this.walletInfo.options.loginProvider
           )
             localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
+          // Core reconnects only chains recorded in its saved accounts. Clear
+          // our temporary restoration state for active chains without a record;
+          // their own connect/update owns any subsequent Pending state.
+          for (const wallet of this.getChainWalletList()) {
+            if (wallet instanceof Web3AuthChainWallet) wallet.finishRestoring();
+          }
           return true;
         })
         .catch(error => {

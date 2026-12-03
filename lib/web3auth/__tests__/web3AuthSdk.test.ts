@@ -16,7 +16,7 @@ import {
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
 import { Web3AuthClient } from '@/lib/web3auth/client';
-import { Attempt, SessionCoordinator } from '@/lib/web3auth/operation';
+import { Attempt, SessionCoordinator, withTimeout } from '@/lib/web3auth/operation';
 import {
   loginBrowserSession,
   logoutBrowserSession,
@@ -87,6 +87,7 @@ class SessionSDK extends Web3AuthNoModal {
         getRefreshToken: async () => 'test-refresh',
       },
       logout: this.remoteLogout,
+      cleanup: jest.fn(async () => {}),
     } as unknown as Auth;
     this.auth.privateKeyProvider = new CommonPrivateKeyProvider({
       config: { chain, chains: [chain] },
@@ -95,9 +96,14 @@ class SessionSDK extends Web3AuthNoModal {
     this.on(CONNECTOR_EVENTS.CONNECTED, () => this.connectedEvent.resolve());
   }
 
+  announceAuth() {
+    this.connectors = [this.auth];
+    this.emit(CONNECTOR_EVENTS.CONNECTORS_UPDATED, { connectors: this.connectors });
+  }
+
   async initWithSwallowedConnectorError() {
     await this.setupCommonJRPCProvider();
-    this.connectors = [this.auth];
+    this.announceAuth();
     await this.setupConnector(this.auth);
     // no-modal.init emits READY even when setupConnector swallowed init failure.
     this.status = CONNECTOR_STATUS.READY;
@@ -107,6 +113,7 @@ class SessionSDK extends Web3AuthNoModal {
   async initExpiredSession() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
+    this.emit(CONNECTOR_EVENTS.CONNECTORS_UPDATED, { connectors: this.connectors });
     this.subscribeToConnectorEvents(this.auth);
     // Exercise the installed AuthConnector.init, including the cached-connector
     // path that discovers no Auth session and emits REHYDRATION_ERROR.
@@ -116,6 +123,7 @@ class SessionSDK extends Web3AuthNoModal {
   async initDetachedSession() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
+    this.emit(CONNECTOR_EVENTS.CONNECTORS_UPDATED, { connectors: this.connectors });
     this.subscribeToConnectorEvents(this.auth);
     this.status = CONNECTOR_STATUS.READY;
     this.auth.status = CONNECTOR_STATUS.READY;
@@ -124,6 +132,7 @@ class SessionSDK extends Web3AuthNoModal {
   override async init() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
+    this.emit(CONNECTOR_EVENTS.CONNECTORS_UPDATED, { connectors: this.connectors });
     this.subscribeToConnectorEvents(this.auth);
     this.auth.status = CONNECTOR_STATUS.READY;
     // Match SDK init's asynchronous connector setup: init resolves before restore.
@@ -151,6 +160,32 @@ afterEach(() => {
 });
 
 describe('installed Web3Auth v11 session lifecycle', () => {
+  test('another connector cannot declare an announced but not yet started Auth connector ready', async () => {
+    const sdk = new SessionSDK(true);
+    const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+    for (const AuthClass of authClasses)
+      spyOn(AuthClass.prototype, 'init').mockResolvedValue(undefined);
+    spyOn(sdk, 'init').mockImplementation(async () => {
+      sdk.announceAuth();
+      sdk.status = CONNECTOR_STATUS.READY;
+      sdk.emit(CONNECTOR_EVENTS.READY);
+    });
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    let settled = false;
+    const restore = restoreBrowserSession(
+      false,
+      { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+      new Attempt()
+    ).finally(() => {
+      settled = true;
+    });
+    void restore.catch(() => {});
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(settled).toBe(false);
+    await sdk.initWithSwallowedConnectorError();
+    expect(await withTimeout(restore, 1000, 'Restore did not settle')).toEqual({ kind: 'absent' });
+  });
+
   test('SDK READY after a swallowed real Auth init error cannot start an EIP155 login', async () => {
     spyOn(console, 'error').mockImplementation(() => {});
     const originalURL = window.location.href;
@@ -187,6 +222,79 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       window.location.href = originalURL;
     }
   });
+
+  test.each(['healthy', 'failed', 'cancelled'] as const)(
+    'an early SDK READY with %s Auth init preserves ownership and releases its iframe',
+    async outcome => {
+      const initialization = Promise.withResolvers<void>();
+      const entered = Promise.withResolvers<void>();
+      const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+      for (const AuthClass of authClasses)
+        spyOn(AuthClass.prototype, 'init').mockImplementation(() => initialization.promise);
+      const iframe = document.createElement('iframe');
+      const clear = jest.fn(() => iframe.remove());
+      mockModule('@web3auth/ws-embed', () => ({
+        default: class {
+          async init() {
+            document.body.appendChild(iframe);
+            entered.resolve();
+          }
+          clearInit = clear;
+        },
+      }));
+      spyOn(console, 'error').mockImplementation(() => {});
+      const sdk = new SessionSDK(true, CHAIN_NAMESPACES.EIP155);
+      let setup: Promise<void> | undefined;
+      spyOn(sdk, 'init').mockImplementation(async () => {
+        // Keep real connector setup while reproducing another connector's early
+        // READY event. Auth's own initialization is still awaiting the iframe.
+        setup = sdk.initWithSwallowedConnectorError();
+        await entered.promise;
+        sdk.status = CONNECTOR_STATUS.READY;
+        sdk.emit(CONNECTOR_EVENTS.READY);
+      });
+      mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+      const attempt = new Attempt();
+      let settled = false;
+      const result = restoreBrowserSession(
+        false,
+        { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+        attempt
+      ).then(
+        value => {
+          settled = true;
+          return value;
+        },
+        error => {
+          settled = true;
+          return error as Error;
+        }
+      );
+      try {
+        await withTimeout(entered.promise, 1000, 'Auth init never started');
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        expect(settled).toBe(false);
+        expect(iframe.isConnected).toBe(true);
+        if (outcome === 'cancelled') {
+          attempt.cancel();
+          expect(((await result) as Error).message).toBe('Login cancelled.');
+          initialization.resolve();
+        } else if (outcome === 'failed') initialization.reject(new Error('Auth unavailable'));
+        else initialization.resolve();
+        const restored = await withTimeout(result, 1000, 'Restore did not settle');
+        if (outcome === 'healthy') expect(restored).toEqual({ kind: 'absent' });
+        else expect(restored).toBeInstanceOf(Error);
+        await setup;
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        expect(clear).toHaveBeenCalled();
+        expect(iframe.isConnected).toBe(false);
+      } finally {
+        initialization.resolve();
+        await setup;
+        iframe.remove();
+      }
+    }
+  );
 
   test('an explicitly blocked popup retries the real connector on the same SDK after Continue', async () => {
     const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
@@ -370,8 +478,9 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       await logout;
       expect(adapter.logoutResult.kind).toBe('disconnected');
       expect(sdk.remoteLogout).toHaveBeenCalledTimes(1);
-      expect(sdk.auth.status).toBe(CONNECTOR_STATUS.NOT_READY);
-      expect(sdk.auth.authInstance).toBeNull();
+      expect(sdk.auth.status).toBe(CONNECTOR_STATUS.READY);
+      expect(sdk.auth.authInstance?.sessionId).toBe('');
+      expect(sdk.auth.authInstance?.cleanup).toHaveBeenCalled();
     }
   );
 });

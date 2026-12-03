@@ -29,6 +29,34 @@ export class Attempt {
   check(): void {
     this.signal.throwIfAborted();
   }
+  // Only use for reads/local preparation. Session mutations must retain their
+  // ownership until they settle, even if the user has cancelled the view.
+  async read<T>(promise: Promise<T>): Promise<T> {
+    this.check();
+    let cancel = () => {};
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          cancel = () => reject(this.signal.reason);
+          this.signal.addEventListener('abort', cancel, { once: true });
+        }),
+      ]);
+    } finally {
+      this.signal.removeEventListener('abort', cancel);
+    }
+  }
+}
+
+// A deadline is not proof that an unabortable SDK mutation stopped. This error
+// carries the outstanding work so the coordinator cannot grant a new owner.
+export class UnsettledSessionError extends Error {
+  constructor(
+    message: string,
+    readonly settled: Promise<unknown>
+  ) {
+    super(message);
+  }
 }
 
 export interface SessionOwner {
@@ -36,6 +64,7 @@ export interface SessionOwner {
 }
 type Ownership =
   | { kind: 'idle'; owner?: SessionOwner }
+  | { kind: 'draining'; owner: SessionOwner; error: UnsettledSessionError }
   | {
       kind: 'restore' | 'login' | 'logout';
       owner: SessionOwner;
@@ -69,6 +98,7 @@ export class SessionCoordinator {
     operation: (attempt: Attempt) => Promise<T>
   ): Promise<T> {
     while (this.#state.kind !== 'idle') {
+      if (this.#state.kind === 'draining') throw this.#state.error;
       if (
         this.#state.attempt.phase === 'interactive' &&
         !(kind === 'logout' && this.#state.owner === owner)
@@ -85,15 +115,24 @@ export class SessionCoordinator {
       release = resolve;
     });
     this.#state = { kind, owner, attempt, done };
+    let unsettled: UnsettledSessionError | undefined;
     try {
       const result = await operation(attempt);
       attempt.check();
       return result;
     } catch (error) {
+      if (error instanceof UnsettledSessionError) unsettled = error;
       attempt.check();
       throw error;
     } finally {
-      this.#state = { kind: 'idle', owner };
+      if (unsettled) {
+        const draining = { kind: 'draining' as const, owner, error: unsettled };
+        this.#state = draining;
+        const finish = () => {
+          if (this.#state === draining) this.#state = { kind: 'idle', owner };
+        };
+        void unsettled.settled.then(finish, finish);
+      } else this.#state = { kind: 'idle', owner };
       release();
     }
   }
@@ -106,14 +145,15 @@ export class SessionCoordinator {
 export async function withTimeout<T>(
   promise: Promise<T>,
   milliseconds: number,
-  message: string
+  message: string,
+  error: () => Error = () => new Error(message)
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), milliseconds);
+        timer = setTimeout(() => reject(error()), milliseconds);
       }),
     ]);
   } finally {
