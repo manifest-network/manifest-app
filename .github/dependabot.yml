@@ -28,6 +28,11 @@ updates:
         patterns: ['@skip-go/client', '@skip-go/widget']
     # next 16 is a deliberate hold: it fails the build and needs its own migration.
     ignore:
+      # Web3Auth pins and the versioned Cosmos Kit patches must be upgraded and
+      # validated together by hand; a group cannot update the patches themselves.
+      - dependency-name: '@web3auth/*'
+      - dependency-name: '@cosmos-kit/web3auth'
+      - dependency-name: '@cosmos-kit/core'
       - dependency-name: 'next'
         update-types: ['version-update:semver-major']
       - dependency-name: 'eslint-config-next'

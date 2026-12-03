@@ -26,14 +26,27 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 
 ### Web3Auth
 
-Social login uses Web3Auth Modal v11 through `@cosmos-kit/web3auth`. The Cosmos Kit adapter
-still targets v10, so `patches/@cosmos-kit%2Fweb3auth@2.18.1.patch` adapts fresh logins and
-restored sessions to `connection.ethereumProvider`, accepts v11's `AUTHORIZED` state, and passes
-the mobile redirect/desktop popup mode to the SDK. It restores passwordless sessions without
-requiring another login hint and recognizes both `sessionId` and `nonce`/`loginParams` redirect
-callbacks. Startup checks saved sessions without starting OAuth; an expired session clears the
-saved wallet selection so the user can explicitly log in again. Bun applies this patch during
-installation, including Docker builds. Recheck it when upgrading the Cosmos Kit adapter.
+Social login uses Web3Auth Modal v11 through `@cosmos-kit/web3auth`. Two versioned Bun patches
+in `patches/` adapt Cosmos Kit 2.18.1:
+
+- The Web3Auth adapter uses `connection.ethereumProvider` and waits for SDK events. In the
+  default connect-and-sign mode it waits for `AUTHORIZED`; `CONNECTED` is final only in
+  connect-only mode. Initialization/restoration is bounded at 60 seconds, interactive login
+  at two minutes, and each signing-worker handshake at ten seconds.
+- Cosmos Kit's wallet manager calls an optional `restore()` hook before automatic reconnect.
+  The adapter exposes its client immediately and shares concurrent setup attempts. Confirmed
+  missing sessions clear the saved wallet selection; network, timeout, and worker failures
+  preserve it and expose an error for retry, without starting OAuth.
+
+Passwordless sessions restore without another login hint. Both `sessionId` and
+`nonce`/`loginParams` redirect callbacks are handled by the SDK; a pending redirect marker is
+retained after a transient failure so a reload can retry an already-consumed callback. Before
+reusing a session, the adapter checks its login method and any supplied email/SMS hint. An
+explicit login for another account completes logout before starting the requested login.
+
+Bun applies both patches during installation, including Docker builds. Dependabot ignores
+`@web3auth/*`, `@cosmos-kit/web3auth`, and `@cosmos-kit/core`: update their pins and patches
+together by hand, then run the adapter and installed-SDK lifecycle tests.
 
 Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs
