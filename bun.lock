@@ -8,7 +8,7 @@
         "@cosmjs/cosmwasm-stargate": "0.32.4",
         "@cosmjs/stargate": "npm:@manifest-network/stargate@0.32.4-ll.5",
         "@cosmos-kit/ledger": "2.16.1",
-        "@cosmos-kit/react": "2.24.1",
+        "@cosmos-kit/react": "2.24.2",
         "@cosmos-kit/web3auth": "2.18.1",
         "@fontsource/manrope": "5.3.0",
         "@headlessui/react": "2.2.10",
@@ -357,9 +357,9 @@
 
     "@cosmos-kit/owallet-mobile": ["@cosmos-kit/owallet-mobile@2.18.1", "", { "dependencies": { "@chain-registry/keplr": "1.68.2", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" } }, "sha512-Mw+6ycZVZWPP58UUmm0jhC2RXqjkvMv3FzzpzNLcUPhZ/NuBpPf1ezzSlvtGlcgVAyz3GXXlJUJOBOitbHdSwA=="],
 
-    "@cosmos-kit/react": ["@cosmos-kit/react@2.24.1", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/react-lite": "^2.18.1", "@react-icons/all-files": "^4.1.0" }, "peerDependencies": { "@interchain-ui/react": "^1.26.3", "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-jNTye1dyw8QeVa2BCZccZPxTQBoqX8R9KchhNJFX74tWVgE4jjcz4bLlegjs/G1C8NLEqbDlUCRAiDTg9B92oA=="],
+    "@cosmos-kit/react": ["@cosmos-kit/react@2.24.2", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/react-lite": "2.18.2", "@react-icons/all-files": "^4.1.0" }, "peerDependencies": { "@interchain-ui/react": "^1.26.3", "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-eLAy9qKwo/Ped8s0aEN6dlBu63zEnpcj9BIDdgYpsW7rrhGWN95DzBMXM9C8rOxFpKGwBXS+kcew4B1coRSmpw=="],
 
-    "@cosmos-kit/react-lite": ["@cosmos-kit/react-lite@2.18.1", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmos-kit/core": "^2.18.1", "@dao-dao/cosmiframe": "^1.0.0" }, "peerDependencies": { "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-Us7gBZtb1eYxcwMu74ii+pIeR4TE5Q+JhSXkyKUJHh/wDQyTNhCYGpp9PJUMUAiuLuPsv1qToEoeuk6gcD7XaQ=="],
+    "@cosmos-kit/react-lite": ["@cosmos-kit/react-lite@2.18.2", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmjs/amino": "^0.36.2", "@cosmjs/proto-signing": "^0.36.2", "@cosmos-kit/core": "2.18.2", "@dao-dao/cosmiframe": "^1.0.0" }, "peerDependencies": { "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-VLbOuFKL7sqmG8jXwuQvDdjDBVwGm4gdd0MjJQZ4jb/ZQkjKvAS/0LGtoCMTLAHTkilcjxW56g4UKi44b7HIfg=="],
 
     "@cosmos-kit/shell": ["@cosmos-kit/shell@2.16.1", "", { "dependencies": { "@cosmos-kit/shell-extension": "^2.16.1" } }, "sha512-HtExOhGUp5A41nFStGG4A2VA79/WRzla09JqyC9hF7gB05sRYEs5i22SVZVGMCkCguAnjZ3I495zHW2HEweEPg=="],
 
