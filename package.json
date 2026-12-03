@@ -76,7 +76,7 @@
     "bech32": "2.0.0",
     "chain-registry": "1.69.728",
     "cosmjs-types": "0.9.0",
-    "cosmos-kit": "2.29.1",
+    "cosmos-kit": "2.29.2",
     "country-flag-icons": "1.6.20",
     "daisyui": "5.8.2",
     "decimal.js": "10.6.0",

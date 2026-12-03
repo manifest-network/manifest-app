@@ -34,7 +34,7 @@
         "bech32": "2.0.0",
         "chain-registry": "1.69.728",
         "cosmjs-types": "0.9.0",
-        "cosmos-kit": "2.29.1",
+        "cosmos-kit": "2.29.2",
         "country-flag-icons": "1.6.20",
         "daisyui": "5.8.2",
         "decimal.js": "10.6.0",
@@ -287,95 +287,95 @@
 
     "@cosmology/lcd": ["@manifest-network/lcd@0.14.7", "", { "dependencies": { "axios": "^1.19.0" } }, "sha512-8aEkL9AWBgv8zWsnKIHZptQENFcKAZTg5xpR/JmGfVZCLbymCV1PV/Dy6onC3umxROymybauk8mpAvcBdYeXCQ=="],
 
-    "@cosmos-kit/bitgetwallet-extension": ["@cosmos-kit/bitgetwallet-extension@1.4.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-BAu8VnmvzeatVYHuezd/K4s/vDB1+R3FW/SVNCZMTEvI1f/bS/PLbvtzNjMUy4gHHQx4t9M42erMBmVTwK2rEQ=="],
+    "@cosmos-kit/bitgetwallet-extension": ["@cosmos-kit/bitgetwallet-extension@1.4.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-I5a10sPFarys7itJPrYodVebtyiy2ONaW8nY/7dFLBvBxjE3K1Ruc4Jii9Z7BKBm+rvbWcFaU9FGdRC8kxsW4A=="],
 
-    "@cosmos-kit/cdcwallet": ["@cosmos-kit/cdcwallet@2.18.1", "", { "dependencies": { "@cosmos-kit/cdcwallet-extension": "^2.18.1" } }, "sha512-rVCPHDuDLUcLnxOFCBf70fdU5TjZx1K5r6d04YNkzu7jfA/XFjdiqthLW1mzDxgAUOlYgZgXnwgMlKSdnMaFXw=="],
+    "@cosmos-kit/cdcwallet": ["@cosmos-kit/cdcwallet@2.18.2", "", { "dependencies": { "@cosmos-kit/cdcwallet-extension": "2.18.2" } }, "sha512-eVsLS1VoY6G5cUh3tjlGXS70P+7LVZqBSpcHV0MIVj2O3AdKOAlijBKR/Eg/vO7XN2BDglhFcVW3u84CBh27PQ=="],
 
-    "@cosmos-kit/cdcwallet-extension": ["@cosmos-kit/cdcwallet-extension@2.18.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-EG4UaKZYLquED+0U16utH9qA1ayhIVILshwCqs9vTJNQiwnAwax1c9n1lwa+lw0aHHagcjBA+D6DJlLCwIQBLg=="],
+    "@cosmos-kit/cdcwallet-extension": ["@cosmos-kit/cdcwallet-extension@2.18.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-2do2mBaUTdgS4FiGDBX1LpSCdzNDEYLCaGgp4kcaqKqrFVSbMnHFAXm3txrcgP52FhsTz4T//eJThnjbY8TZLg=="],
 
-    "@cosmos-kit/coin98": ["@cosmos-kit/coin98@2.16.1", "", { "dependencies": { "@cosmos-kit/coin98-extension": "^2.17.1" } }, "sha512-pEsy0izsMjC5giR3hLugWRmVBlX6MOb9XECWt0RDjH0d3/3P8sEsITlXpRKVc4MKUZX2JdnQ07H0A2+y8riDnA=="],
+    "@cosmos-kit/coin98": ["@cosmos-kit/coin98@2.16.2", "", { "dependencies": { "@cosmos-kit/coin98-extension": "2.17.2" } }, "sha512-+Wq6ntYUSamuD+rpykMBb9D9gUNR8HPv2Rzwqu7+tARJmIrv/GKNFFkS+5HgaFyD+9Yms9fe0eWotb551YiTHw=="],
 
-    "@cosmos-kit/coin98-extension": ["@cosmos-kit/coin98-extension@2.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "cosmjs-types": ">=0.9.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-KiDrJtXUQkGnl+6WjJN4dV5tdR+o94seMdRvbGvzwcFW3dpXil3Jzd2zN4C7mK0VwuocdGKPyX1IsJVRZHrtEg=="],
+    "@cosmos-kit/coin98-extension": ["@cosmos-kit/coin98-extension@2.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "cosmjs-types": ">=0.9.0", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-SyE4ThizAnaShfQJRcV++AtKNyOS12FQ5vEfIvkyV2Q6a2cLRxfgmkN3Pt9+IJKoMxkwTccDK2iMPMWPvBZEKQ=="],
 
-    "@cosmos-kit/compass": ["@cosmos-kit/compass@2.16.1", "", { "dependencies": { "@cosmos-kit/compass-extension": "^2.16.1" } }, "sha512-8MxSxXpX0X2UKwg3Sq2+a/HhuVSI40vhNVD/7wL8Yfe0i6zu4iaiKs8+EVe66NXEaIbqyWLn/sK4CvquBh6dvQ=="],
+    "@cosmos-kit/compass": ["@cosmos-kit/compass@2.16.2", "", { "dependencies": { "@cosmos-kit/compass-extension": "2.16.2" } }, "sha512-atXPrX13t0xOWMJKcRfasAwFhQc0jXhDfVYj9ixobVfcxmtLEYI9BAr7ZjxeopD0X29qqjIyld5RaODF8YedjA=="],
 
-    "@cosmos-kit/compass-extension": ["@cosmos-kit/compass-extension@2.16.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-6bXMnkxYvQDngGtWk8dZ1/OG+0iCJtBlsm3FZoKCpdWfM21bAdZSE6tIreUwY/wlec+UWXy0ORvMelVhlUp83w=="],
+    "@cosmos-kit/compass-extension": ["@cosmos-kit/compass-extension@2.16.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-eg5ei1swgGBKfk00hiGhJqmFuT7NBsrjw3Cl7WQ5Ry2hWjB46+6bW+lXxMcWK1kfhK3Wnobd4wOvr20hkR+pMw=="],
 
     "@cosmos-kit/core": ["@cosmos-kit/core@2.18.1", "", { "dependencies": { "@chain-registry/client": "^1.49.11", "@chain-registry/keplr": "^1.69.13", "@chain-registry/types": "^0.46.11", "@cosmjs/amino": "^0.36.2", "@cosmjs/cosmwasm-stargate": "^0.36.2", "@cosmjs/proto-signing": "^0.36.2", "@cosmjs/stargate": "^0.36.2", "@dao-dao/cosmiframe": "^1.0.0", "@walletconnect/types": "2.11.0", "bowser": "2.11.0", "cosmjs-types": "^0.10.1", "events": "3.3.0", "nock": "13.5.4", "uuid": "^9.0.1" } }, "sha512-LIOPHJevy3kuaE/U6gAsIAb+HOpEn8zeqrp3nGJdqyTR1oYOyaGDFZUfjMph1wXTJ+vgu7Loix49TIgFCxDVXw=="],
 
-    "@cosmos-kit/cosmostation": ["@cosmos-kit/cosmostation@2.17.1", "", { "dependencies": { "@cosmos-kit/cosmostation-extension": "^2.18.1", "@cosmos-kit/cosmostation-mobile": "^2.16.1" } }, "sha512-7HYxSr5D1mi58CbLlydud3n7Ny0z+OZowi2IJTzdk8by1PZvVE5P+nOHzv+7usMsMQwVViXY3dj3HD4Fud+cfg=="],
+    "@cosmos-kit/cosmostation": ["@cosmos-kit/cosmostation@2.17.2", "", { "dependencies": { "@cosmos-kit/cosmostation-extension": "2.18.2", "@cosmos-kit/cosmostation-mobile": "2.16.2" } }, "sha512-a5AKW61+ckgKXkWF4nQACECiTE9S+p42yzdYahFv2/07s7NiW7kzuI1NNw28AFR9hRuCcUvNnlBCNPPiSgdOwA=="],
 
-    "@cosmos-kit/cosmostation-extension": ["@cosmos-kit/cosmostation-extension@2.18.1", "", { "dependencies": { "@chain-registry/cosmostation": "^1.67.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "cosmjs-types": ">=0.9.0" } }, "sha512-GqHCH+wCRglB7ty+3Ib+v92S4T+Z9cUZ2Pm3SoEGZWVVwcXF23dXmm0k3dN6GjpLRUejG1fX3dkd7yjfppjpZA=="],
+    "@cosmos-kit/cosmostation-extension": ["@cosmos-kit/cosmostation-extension@2.18.2", "", { "dependencies": { "@chain-registry/cosmostation": "^1.67.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "cosmjs-types": ">=0.9.0" } }, "sha512-jL/2sycsXq1Ne2B2THvYcWA2IDCGX6nSvzm9egw0nKRVgcd6fKi5nHQMEwwk7zZltt2zu7SrtzEoi4DdSKLAWQ=="],
 
-    "@cosmos-kit/cosmostation-mobile": ["@cosmos-kit/cosmostation-mobile@2.16.1", "", { "dependencies": { "@chain-registry/cosmostation": "1.67.13", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" } }, "sha512-F0Y2wxzBDtTOUoU0Hklj4ypmjA+uhWK6m7KB3+55Y/6PgRr/hJh6ZYoPwaTCn7rmGhm5BioWSI6FFx/db3Xe7g=="],
+    "@cosmos-kit/cosmostation-mobile": ["@cosmos-kit/cosmostation-mobile@2.16.2", "", { "dependencies": { "@chain-registry/cosmostation": "1.67.13", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" } }, "sha512-0xd/jHjg0Wfv2VcPpXcMuh9dzf/tKhlbg218T4XeLssD+HcT4/5apzd5zGBeEMk9L4QzNJ57A0PncWMca9QejQ=="],
 
-    "@cosmos-kit/ctrl": ["@cosmos-kit/ctrl@2.16.1", "", { "dependencies": { "@cosmos-kit/ctrl-extension": "^2.17.1" } }, "sha512-rRTUQdQwnmP8tO1KJTwOwjRCpD1f7qsUe+/5aA9/TO0mSq1IdpwGp5C+I8WCk7B+qXOkU+lCz/7gZwkvGZP79g=="],
+    "@cosmos-kit/ctrl": ["@cosmos-kit/ctrl@2.16.2", "", { "dependencies": { "@cosmos-kit/ctrl-extension": "2.17.2" } }, "sha512-2RhlCiu0WSh9YBqWbGSVh/bvS7uPgNNcqooS4YLLhA9KrAyjrk0RO7hEvu5I/6IFiXPtSlHja8zj+73KpkTnjA=="],
 
-    "@cosmos-kit/ctrl-extension": ["@cosmos-kit/ctrl-extension@2.17.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-wehyqQd2octQvTiOISN+XUPuZIwE+ta0nNXy65NlB58zeX3EvrEaaIsvv8G1/EEkHLexvclNdPYbbPq5ZqC4Xw=="],
+    "@cosmos-kit/ctrl-extension": ["@cosmos-kit/ctrl-extension@2.17.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-EemHBXyAAv/Fs9wLPp3wljv/Y1fosyMrdRFs/8tD9pj8JAkA/KMGAqw59khZ5b5a3sxSwUOKAiKTVM+uPPQeQw=="],
 
-    "@cosmos-kit/exodus": ["@cosmos-kit/exodus@2.15.1", "", { "dependencies": { "@cosmos-kit/exodus-extension": "^2.15.1" } }, "sha512-uLL5PW2lBgD39qxvPXhGeiDRZcpogfWSgoVpDTPIdga9OnHpQNOJKfIIKlxJbjnkB0v1uXKAE9ko78eOHiv0Qw=="],
+    "@cosmos-kit/exodus": ["@cosmos-kit/exodus@2.15.2", "", { "dependencies": { "@cosmos-kit/exodus-extension": "2.15.2" } }, "sha512-O1CsH8/HBG8l4cYpKd4WEv80Sko+Y51u6F0nPnh5kEvL5pqLdqfH4d/8EgRpRR5kZ5Hjsjl0BA49TWVRolzgkw=="],
 
-    "@cosmos-kit/exodus-extension": ["@cosmos-kit/exodus-extension@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "react-icons": "4.4.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-26h9YzHkmE49kHy1Ar0Q/cvTW31uXknJ5YuZ+2uxj2bAAEKMex2oIFeeYOJQyPC7yWPQQx1Eqp7KmdS5ix2+ig=="],
+    "@cosmos-kit/exodus-extension": ["@cosmos-kit/exodus-extension@2.15.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "react-icons": "4.4.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-mD0JfrbrYm3HVYB7rL7I46ubqG9JfRz1w6+8e1aS4E34V2ZvktqLdyOtXvkYd3Lvz1GMGhNZE8w6NnDUNsFNfQ=="],
 
-    "@cosmos-kit/fin": ["@cosmos-kit/fin@2.16.1", "", { "dependencies": { "@cosmos-kit/fin-extension": "^2.16.1" } }, "sha512-+f5D78UzHloxBAELPzBDTUok8HEqSiNjDVuyULOCcHpQex6ENWOSbcUt/YqBKK14KEvcWXbq5JT1jiUbp41miA=="],
+    "@cosmos-kit/fin": ["@cosmos-kit/fin@2.16.2", "", { "dependencies": { "@cosmos-kit/fin-extension": "2.16.2" } }, "sha512-ypZ1BPCTQ0FUAmFXh8czbLVJESlIhxb8ZeluOFvEX3jAItSIyNmvzhqHhs4vbi+vK0i6bkE+Rhezm5cNmD6Dog=="],
 
-    "@cosmos-kit/fin-extension": ["@cosmos-kit/fin-extension@2.16.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-njIqgCOnSOy6pYkyzgYeZCqfLKkUKgAbmHTaOI2GtoKsWWCybzdsZRr+6z9+mwXrbpUY3c8jq5t8/6ShVirwIg=="],
+    "@cosmos-kit/fin-extension": ["@cosmos-kit/fin-extension@2.16.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-KwlaMsSh9j3DMl0kcLfzssB/vwTuICZIebOlOsBsiT4PFJS9VD4PSMGwNknQaOCxq/Lk9NtGwCh73uxTlxv4tA=="],
 
-    "@cosmos-kit/galaxy-station": ["@cosmos-kit/galaxy-station@2.16.1", "", { "dependencies": { "@cosmos-kit/galaxy-station-extension": "^2.16.1", "@cosmos-kit/galaxy-station-mobile": "^2.16.1" } }, "sha512-hKrDJ/hZAJXpsQOG67pRcXqyaNArPJAtm6Q0d9U+QX99OqWk11DVZ+C2Htsr81HW37z+N7ZVZQgwK3UUSLL/9w=="],
+    "@cosmos-kit/galaxy-station": ["@cosmos-kit/galaxy-station@2.16.2", "", { "dependencies": { "@cosmos-kit/galaxy-station-extension": "2.16.2", "@cosmos-kit/galaxy-station-mobile": "2.16.2" } }, "sha512-R0jKsBBGNeJaf5i/3m+bIZh4USrtY+2icj0kD2r1zdA/V64yD1lqAzFrrl2R+lB7huyDYCgze4jZEZSt2BsQKg=="],
 
-    "@cosmos-kit/galaxy-station-extension": ["@cosmos-kit/galaxy-station-extension@2.16.1", "", { "dependencies": { "@chain-registry/types": "0.46.11", "@cosmos-kit/core": "^2.18.1", "@hexxagon/feather.js": "^1.0.9-beta.8", "@hexxagon/station-connector": "^1.0.17" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-+AtqL8yg6YSZ+WJEP4znauVDvv3PbaG6QLCy5M3Dq6klHKAY6gGJeCKflTuCerxPXkK9gbL//sdDing6mWXNBg=="],
+    "@cosmos-kit/galaxy-station-extension": ["@cosmos-kit/galaxy-station-extension@2.16.2", "", { "dependencies": { "@chain-registry/types": "0.46.11", "@cosmos-kit/core": "2.18.2", "@hexxagon/feather.js": "^1.0.9-beta.8", "@hexxagon/station-connector": "^1.0.17", "cosmjs-types": "^0.10.1", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-ZSXbeCFPRCkYtCTEnK8u4ekYQQyTAy1dj5WqScp3qqdLSM1ooRu6YVrPkid9Sn1gT9NEJTq7pxy2owbqwdSGzQ=="],
 
-    "@cosmos-kit/galaxy-station-mobile": ["@cosmos-kit/galaxy-station-mobile@2.16.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" } }, "sha512-bkvzy1x3A3oh3p9KqDZhUfRUqk4wK4HxwGyeFltOpOnmyY8X4N+7ldP7Fh8+60rlzNOqIPQh+rv9/Ng0a4Rs/g=="],
+    "@cosmos-kit/galaxy-station-mobile": ["@cosmos-kit/galaxy-station-mobile@2.16.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" } }, "sha512-8t5dzehXtKkUCnf7CZUHWXjhKg7oI8N+Agekjr5T3h9bOHXH5iBZk2DxufKS7EGqfoS0VNsZGOFrOcebv0jMyA=="],
 
-    "@cosmos-kit/gatewallet-extension": ["@cosmos-kit/gatewallet-extension@1.1.2", "", { "dependencies": { "@cosmos-kit/core": "^2.15.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-kVsJYAZErKl5zlFzQMEmQTupEdZIUPNdtYeqSexCJxKKf+rTv+LQ9m9OTRZoUOzMKjt2DoUxnb6w+bvY9b8EeQ=="],
+    "@cosmos-kit/gatewallet-extension": ["@cosmos-kit/gatewallet-extension@1.5.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-4c/K7Ft7iL/UMufYHcypvntrE4QJZfDzxSnp0AzJfRuzMVs03GPRNSbZyWPplN/CtDOszdIDaBzoem2g48mLgQ=="],
 
-    "@cosmos-kit/keplr": ["@cosmos-kit/keplr@2.17.1", "", { "dependencies": { "@cosmos-kit/keplr-extension": "^2.17.1", "@cosmos-kit/keplr-mobile": "^2.17.1" } }, "sha512-szVutDVDCWE4bCUWNo6M49OVd1ta4opuc896KXBGPOwndSuw1si95n488zpo+ang3lRZ0IyaqpLVkDHdQ9lqSg=="],
+    "@cosmos-kit/keplr": ["@cosmos-kit/keplr@2.17.2", "", { "dependencies": { "@cosmos-kit/keplr-extension": "2.17.2", "@cosmos-kit/keplr-mobile": "2.17.2" } }, "sha512-r3yzbWnrl6abcSVhb/MeMzBOrxJVni2XGYJWg/v/AGKsTdkyOtVDCYtkZH1JvLpaHJ1M6hU5NN1YaAjI43pLbw=="],
 
-    "@cosmos-kit/keplr-extension": ["@cosmos-kit/keplr-extension@2.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@keplr-wallet/provider-extension": "^0.12.95", "@keplr-wallet/types": "^0.12.95" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-81fxThFG4m4Am4cUaNVYo99nF0KBfWN+Zz6Kmgskff7FBdOlh8wGk0kEHKExX7GOnpTV2xK50lf3cVJ1ZQTYKA=="],
+    "@cosmos-kit/keplr-extension": ["@cosmos-kit/keplr-extension@2.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/provider-extension": "^0.12.95", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-fOJiWg0LvHsJii0tncvpL7ptx0Bp8D3aaYaEi15y2uDMatku9rShYU72RWNc9phmxzyJRkPhGQQpeETWunWQrw=="],
 
-    "@cosmos-kit/keplr-mobile": ["@cosmos-kit/keplr-mobile@2.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/keplr-extension": "^2.17.1", "@cosmos-kit/walletconnect": "^2.15.1", "@keplr-wallet/provider-extension": "^0.12.95", "@keplr-wallet/wc-client": "^0.12.95" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-QyxgnoVT5GMAgTmGNRhMuM/mxBBY/6CCh2ZRGh02A2rO7wqwxdAzBN27r0YDtkaKppWVPY6mxSIoTl+6fraOXw=="],
+    "@cosmos-kit/keplr-mobile": ["@cosmos-kit/keplr-mobile@2.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/keplr-extension": "2.17.2", "@cosmos-kit/walletconnect": "2.15.2", "@keplr-wallet/provider-extension": "^0.12.95", "@keplr-wallet/types": "^0.12.95", "@keplr-wallet/wc-client": "^0.12.95", "@walletconnect/sign-client": "^2.9.0", "@walletconnect/types": "2.11.0", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-0dHOVmG5ISO0BiBtdfWPegNzKksHqrSoqL5Yno25SEgXPpXKlNFheZzfeh9/aV6ARDzaUkcxPOd9vkfsmfmS9w=="],
 
-    "@cosmos-kit/leap": ["@cosmos-kit/leap@2.17.1", "", { "dependencies": { "@cosmos-kit/leap-extension": "^2.17.1", "@cosmos-kit/leap-metamask-cosmos-snap": "^0.17.1", "@cosmos-kit/leap-mobile": "^2.16.1" } }, "sha512-8L5SpANb3PVGUmk6ScnyoDbrkwmQ8GPuGvM9/9FzJud8k1B73CXQ1KsGLNjFK/FSteVQbN2n9+11K9UYEdoqPg=="],
+    "@cosmos-kit/leap": ["@cosmos-kit/leap@2.17.2", "", { "dependencies": { "@cosmos-kit/leap-extension": "2.17.2", "@cosmos-kit/leap-metamask-cosmos-snap": "0.17.2", "@cosmos-kit/leap-mobile": "2.16.2" } }, "sha512-qqi1R6lDOoKckzuZMbZuSHDIgCOfVd3ql+cA4h0end58HILMfnxVZRm1OvccFXe5Ay2+xJFnj0OwtVpvIuOeUg=="],
 
-    "@cosmos-kit/leap-extension": ["@cosmos-kit/leap-extension@2.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-LXvCSAvRmAexnoqa9iYaKa8bGwIoHKIOl/YznBFBiWrkdjwOwabMXhOJ/UN+sZzhu0syBsinPoZVB+2amLsOjQ=="],
+    "@cosmos-kit/leap-extension": ["@cosmos-kit/leap-extension@2.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-CxnNXKWOGrXi6TCiH5D3LhiyWFz/wBfqJKjjswoPKdCjkMHkosmrqPPeGwaxksu548rwKqBA00knTWSn/ICgtw=="],
 
-    "@cosmos-kit/leap-metamask-cosmos-snap": ["@cosmos-kit/leap-metamask-cosmos-snap@0.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@leapwallet/cosmos-snap-provider": "0.1.26", "@metamask/providers": "^11.1.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "cosmjs-types": ">=0.9.0" } }, "sha512-/DSziXSePt72fYsc1/UIt64bYLSx/bjelGZPeWmJFDwNRjU8FUdvdvZxQHrLOLCwKFfzYgyB1Vvc4MPprM7kMw=="],
+    "@cosmos-kit/leap-metamask-cosmos-snap": ["@cosmos-kit/leap-metamask-cosmos-snap@0.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@leapwallet/cosmos-snap-provider": "0.1.26", "@metamask/providers": "^11.1.1", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "cosmjs-types": ">=0.9.0" } }, "sha512-gzg1HJE5HxO1J1iJNICzsm22fwNDFPWGhUrJyzyevfs3yaMw6drNKfFWgV3fYc35oTMHaiiqpPBKCOUHBoi2IA=="],
 
-    "@cosmos-kit/leap-mobile": ["@cosmos-kit/leap-mobile@2.16.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" } }, "sha512-NTmmT6kj68CYmQIup+M+uBichyH9B4R07gtFpfXI0AfyjFLRuEJrrhkEYt5hAMGmxOj21p7vbwjLtfPXb29a5w=="],
+    "@cosmos-kit/leap-mobile": ["@cosmos-kit/leap-mobile@2.16.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" } }, "sha512-ggWI+51uVtwLfYl+FT2o3NsAVFtp5MhtRYWguEgOdWgbNyzqIINYZEdmoVNPkerFQVDCiJcfeCTOC3MjXwXTQQ=="],
 
     "@cosmos-kit/ledger": ["@cosmos-kit/ledger@2.16.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@ledgerhq/hw-app-cosmos": "^6.30.4", "@ledgerhq/hw-transport-webhid": "^6.30.0", "@ledgerhq/hw-transport-webusb": "^6.29.4" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.4", "@cosmjs/crypto": ">=0.32.4", "@cosmjs/encoding": ">=0.32.4", "@cosmjs/proto-signing": ">=0.32.4" } }, "sha512-r8rOn7/ngLTUOXwavvH5xeIpxAYrJEMshPmAxkXvc5PdNB5zx5D1tk3KiaSPGelU6hLLx5Ofa/RA7V0Oti+KnA=="],
 
-    "@cosmos-kit/okxwallet-extension": ["@cosmos-kit/okxwallet-extension@2.16.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-fhrCfCOFQaUDpxVH6hNyg9wOiP0i+Y6MNQYwRA7rCaTVX7ZDH6Or62VZ9pb9qAiklKS1WxF6dTrOzCgAlDNpDQ=="],
+    "@cosmos-kit/okxwallet-extension": ["@cosmos-kit/okxwallet-extension@2.16.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-FieR/WOX/KzNbEKj8vWO62CdDOYklQ1BhPe/XGOGbRt9SpZHA0/rkWab841xIgZqkq2M8npfAKystVbM3xFqBQ=="],
 
-    "@cosmos-kit/omni": ["@cosmos-kit/omni@2.15.1", "", { "dependencies": { "@cosmos-kit/omni-mobile": "^2.15.1" } }, "sha512-KXkonyW60L+3JtT6+JPpV6F5YwlO7psaHwMYSGlsUvlu08JHjRdEJmuLT75y/jzq09rMFXo0sHeXfZydd2IhrQ=="],
+    "@cosmos-kit/omni": ["@cosmos-kit/omni@2.15.2", "", { "dependencies": { "@cosmos-kit/omni-mobile": "2.15.2" } }, "sha512-gRXVrrVaDPXrj89rb8KWgGnCuxXAsBiopUh0qN/rJeRAJp5NDJHUWKAjUtnhad+DfGsMGsEThrBaq2+Os8vnKw=="],
 
-    "@cosmos-kit/omni-mobile": ["@cosmos-kit/omni-mobile@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-Asd00PccQiH5N4sFGxmqdlFzN0AY3ZHXpT80v3bGwm7z9CXszgBVXi7maoBSdjhisQtsQVzpYLzAf6SkklmyWQ=="],
+    "@cosmos-kit/omni-mobile": ["@cosmos-kit/omni-mobile@2.15.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-6gSu7lm5O9PXEaXFf4OPefRYAcDzgaerEvsPsPgXIKqv72SGcdgg3g3OBIvDOB/MuAiAN/JAMJzQdt1qMFlyDw=="],
 
-    "@cosmos-kit/owallet": ["@cosmos-kit/owallet@2.17.1", "", { "dependencies": { "@cosmos-kit/owallet-extension": "^2.17.1", "@cosmos-kit/owallet-mobile": "^2.18.1" } }, "sha512-FTW85Jzj0+qOz4LgXjVXIs/TwS3uV4tAmPlM4U2zWX/Rd4MGrBI9SjZivJjOTgfiEGK23spOj0kOiWCciVduHw=="],
+    "@cosmos-kit/owallet": ["@cosmos-kit/owallet@2.17.2", "", { "dependencies": { "@cosmos-kit/owallet-extension": "2.17.2", "@cosmos-kit/owallet-mobile": "2.18.2" } }, "sha512-OzVecsf+QBQyHqce1/5qy/qlPaJVZWqW5ZjQ/fthzZYCIQEv6SC4GY8ZgM7oak9/6YkSMqr1HuoPLgyzks8QPQ=="],
 
-    "@cosmos-kit/owallet-extension": ["@cosmos-kit/owallet-extension@2.17.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1", "@keplr-wallet/types": "^0.12.90" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-OF7StGZ8++KB2jUzvnrUAAZBgir0kFMiXZsLp7St3OG9LzQ6CI0aGMr3oNzxq5NGVB7oYc8YAIplqRbnVeRhzw=="],
+    "@cosmos-kit/owallet-extension": ["@cosmos-kit/owallet-extension@2.17.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.90", "long": "^5.2.3" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-6JDqgTUSWnZ30bwVmBYgOibYyir6nHMoWs9EV/D8ZhbK1nlLUEZTMMhBDvcuMZ3Ao8Gu0DRHYJf/UVTqC/Anxg=="],
 
-    "@cosmos-kit/owallet-mobile": ["@cosmos-kit/owallet-mobile@2.18.1", "", { "dependencies": { "@chain-registry/keplr": "1.68.2", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" } }, "sha512-Mw+6ycZVZWPP58UUmm0jhC2RXqjkvMv3FzzpzNLcUPhZ/NuBpPf1ezzSlvtGlcgVAyz3GXXlJUJOBOitbHdSwA=="],
+    "@cosmos-kit/owallet-mobile": ["@cosmos-kit/owallet-mobile@2.18.2", "", { "dependencies": { "@chain-registry/keplr": "1.68.2", "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" } }, "sha512-47OYNAA9lKoRje3GHq1mvKhzKu5Eg0oOA0YDirzKjaTvi9V132ym7lnjv/G/klSSXSmpjNSXnFKF2Wnb525Puw=="],
 
     "@cosmos-kit/react": ["@cosmos-kit/react@2.24.1", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/react-lite": "^2.18.1", "@react-icons/all-files": "^4.1.0" }, "peerDependencies": { "@interchain-ui/react": "^1.26.3", "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-jNTye1dyw8QeVa2BCZccZPxTQBoqX8R9KchhNJFX74tWVgE4jjcz4bLlegjs/G1C8NLEqbDlUCRAiDTg9B92oA=="],
 
     "@cosmos-kit/react-lite": ["@cosmos-kit/react-lite@2.18.1", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@cosmos-kit/core": "^2.18.1", "@dao-dao/cosmiframe": "^1.0.0" }, "peerDependencies": { "@types/react": "latest", "@types/react-dom": "latest", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" } }, "sha512-Us7gBZtb1eYxcwMu74ii+pIeR4TE5Q+JhSXkyKUJHh/wDQyTNhCYGpp9PJUMUAiuLuPsv1qToEoeuk6gcD7XaQ=="],
 
-    "@cosmos-kit/shell": ["@cosmos-kit/shell@2.16.1", "", { "dependencies": { "@cosmos-kit/shell-extension": "^2.16.1" } }, "sha512-HtExOhGUp5A41nFStGG4A2VA79/WRzla09JqyC9hF7gB05sRYEs5i22SVZVGMCkCguAnjZ3I495zHW2HEweEPg=="],
+    "@cosmos-kit/shell": ["@cosmos-kit/shell@2.16.2", "", { "dependencies": { "@cosmos-kit/shell-extension": "2.16.2" } }, "sha512-6SxRThEOscVkzqMh9NcGC7X3cKDQooYfi4liR/pPuWy7o7JDyF0vSLQvSqKYPAXirmvAMy1EfzA74qLel59YJg=="],
 
-    "@cosmos-kit/shell-extension": ["@cosmos-kit/shell-extension@2.16.1", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-gz3ZMKSq2Gho+NhLOwhiUxosW9DzKgze65CBlg2jhkUCUQVLyEsCmPXbDt9ZiCYNzHZT9yP9qw1nBzlL9wTf3A=="],
+    "@cosmos-kit/shell-extension": ["@cosmos-kit/shell-extension@2.16.2", "", { "dependencies": { "@chain-registry/keplr": "^1.69.13", "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95", "long": "^5.2.3", "secretjs": "^1.12.4" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-lDgMXdvmOtI2h4TJmITz0tz5QZ962Tkk84ntS0UbUrfJaTd1waV++7PlWWmFAmT1VbmrS4N5TLJfnFSzkZA2Zg=="],
 
-    "@cosmos-kit/tailwind": ["@cosmos-kit/tailwind@1.10.1", "", { "dependencies": { "@cosmos-kit/tailwind-extension": "^1.10.1" } }, "sha512-QQ/rgKjcKmp0lPDXWOHhXLSPGmw7Rc68mHNx1a3dmYPAMqLM0FiUsEIE7Da1N+i+ZUUXxmKLX3vyXdoH37U++A=="],
+    "@cosmos-kit/tailwind": ["@cosmos-kit/tailwind@1.10.2", "", { "dependencies": { "@cosmos-kit/tailwind-extension": "1.10.2" } }, "sha512-hSJ5waQX6c90sO+Um/N0LqH1KNTVw2sIQdC7p//kDuiDvZw+Vz+Vi4r5LRAe6RDICtSH6I/tDZVdOeRo+ZCJNw=="],
 
-    "@cosmos-kit/tailwind-extension": ["@cosmos-kit/tailwind-extension@1.10.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1" } }, "sha512-Jjmw/UH5d4UW9IhWAwG72fpv6FF/yzI1GWsC8Lp6ASTZZu7K6zlrrb/yvxV351aMDK6cKsdLjEMpAUjfQc4jPg=="],
+    "@cosmos-kit/tailwind-extension": ["@cosmos-kit/tailwind-extension@1.10.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2" } }, "sha512-tglymdhd/ADNlG/Khihc3rD+Oj+tBbnPcObemX2sLRRUncxZW8m9H9URUs8pjWNsZI8tHvzdoujr2Pr9tmV0dg=="],
 
-    "@cosmos-kit/trust": ["@cosmos-kit/trust@2.16.1", "", { "dependencies": { "@cosmos-kit/trust-extension": "^2.15.1", "@cosmos-kit/trust-mobile": "^2.15.1" } }, "sha512-8xUNdxnGiftIG1PMtnC4rrD1mrBYiH24g4DH9l0zYqk9oPt+69ANGcDGeIpuIdQ15gg6OquxDPCk9w5CMbeACQ=="],
+    "@cosmos-kit/trust": ["@cosmos-kit/trust@2.16.2", "", { "dependencies": { "@cosmos-kit/trust-extension": "2.15.2", "@cosmos-kit/trust-mobile": "2.15.2" } }, "sha512-ZScqjzq2CU+6BKYHtJXk7UrQDArvmWTh13wA0sACHFBR0nctvyzZLmoEuXKFLLhXf+scoh7AND49KFydYodkDQ=="],
 
-    "@cosmos-kit/trust-extension": ["@cosmos-kit/trust-extension@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-0yH6Lf0n6O0K1a3QIe66e9DZGiTO2007Wb+jsiYcBBViSqpt6qkJAIapbj7d3CCJoBLcLZwQzev9ON37iiFgPQ=="],
+    "@cosmos-kit/trust-extension": ["@cosmos-kit/trust-extension@2.15.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@keplr-wallet/types": "^0.12.95" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-hxlJfyAsG39eBv2cEXxrv05EJXFOu5NJ7x8f9OFy/t/lbYhdId+ZZwjvNqDlszx1Izx+W1QoXJEwv9TGAZNqNQ=="],
 
-    "@cosmos-kit/trust-mobile": ["@cosmos-kit/trust-mobile@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@cosmos-kit/walletconnect": "^2.15.1" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-EUqFE20TPvafUIX7iQ3Dx767O1t85xOlltTPga5Ue/HuVRg0wgc9ZYcXPEzogZQepJNG0Ir2la/WDxSJU06hvg=="],
+    "@cosmos-kit/trust-mobile": ["@cosmos-kit/trust-mobile@2.15.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@cosmos-kit/walletconnect": "2.15.2" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3" } }, "sha512-O7SLOs9w5ysvh9PkE3uS13Qep3hA5z7v2WtFF6HzOIHyA2C/jWBC6eaEu4GPQEzO/0RJJg8vUMKT5Ko5t9gWqw=="],
 
-    "@cosmos-kit/walletconnect": ["@cosmos-kit/walletconnect@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@walletconnect/sign-client": "^2.9.0", "@walletconnect/utils": "^2.9.0", "events": "3.3.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "@walletconnect/types": "2.11.0" } }, "sha512-KinnhgLbrxDpP3Teic8dZaDkD3NNHBTM341B89ua5MCz63T7bqPi6KeViHQZZeL89/hA4W4V/3ZrMg4tkdRHog=="],
+    "@cosmos-kit/walletconnect": ["@cosmos-kit/walletconnect@2.15.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@walletconnect/sign-client": "^2.9.0", "@walletconnect/utils": "^2.9.0", "events": "3.3.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "@walletconnect/types": "2.11.0" } }, "sha512-q0wBiCRlBgJUIY+HRQ9LKrVOnLs01oT5+MObEH32xnwsRs1bEtD2Zvkt9fPT3r1tFBiugykGXUMx9FUGYxBbDA=="],
 
     "@cosmos-kit/web3auth": ["@cosmos-kit/web3auth@2.18.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@react-native-async-storage/async-storage": "^2.2.0", "@toruslabs/eccrypto": "6.2.0", "@web3auth/auth": "^10.5.0", "@web3auth/modal": "^10.4.0", "url": "^0.11.1", "viem": "^2.23.0" }, "peerDependencies": { "@chain-registry/types": ">= 0.17", "@cosmjs/amino": "^0.32.3", "@cosmjs/proto-signing": "^0.32.3", "@keplr-wallet/cosmos": ">= 0.10", "cosmjs-types": "^0.9.0" } }, "sha512-U6p6qfthbz0Ea3rkcm5jiTb0Qn+VH0ehzh/fOiq0gaQYSrQBvDIt7uRunKWjye1LnwLJ0VFkEMtnpM9+5kRhXQ=="],
 
@@ -762,6 +762,8 @@
     "@noble/curves": ["@noble/curves@1.9.1", "", { "dependencies": { "@noble/hashes": "1.8.0" } }, "sha512-k11yZxZg+t+gWvBbIswW0yoJlu8cHOC7dhunwOzoWH/mXGBiYyR4YY6hAEK/3EUs4UpB8la1RfdRpeGsFHkWsA=="],
 
     "@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
+
+    "@noble/secp256k1": ["@noble/secp256k1@1.7.0", "", {}, "sha512-kbacwGSsH/CTout0ZnZWxnW1B+jH/7r/WAAKLBtrRJ/+CUH7lgmQzl3GTrQua3SGKWNSDsS6lmjnDpIJ5Dxyaw=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "^1.1.9" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 
@@ -1811,6 +1813,8 @@
 
     "@xstate/fsm": ["@xstate/fsm@1.6.5", "", {}, "sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw=="],
 
+    "@yarnpkg/lockfile": ["@yarnpkg/lockfile@1.1.0", "", {}, "sha512-GpSwvyXOcOOlV70vbnzjj4fW5xW/FdUF6nQEt1ENy7m4ZCczi1+/buVUPAqmGfqznsORNFzUMjctTIp8a9tuCQ=="],
+
     "abi-wan-kanabi": ["abi-wan-kanabi@2.2.4", "", { "dependencies": { "ansicolors": "^0.3.2", "cardinal": "^2.1.1", "fs-extra": "^10.0.0", "yargs": "^17.7.2" }, "bin": { "generate": "dist/generate.js" } }, "sha512-0aA81FScmJCPX+8UvkXLki3X1+yPQuWxEkqXBVKltgPAK79J+NB+Lp5DouMXa7L6f+zcRlIA/6XO7BN/q9fnvg=="],
 
     "abitype": ["abitype@1.2.3", "", { "peerDependencies": { "typescript": ">=5.0.4", "zod": "^3.22.0 || ^4.0.0" }, "optionalPeers": ["typescript", "zod"] }, "sha512-Ofer5QUnuUdTFsBRwARMoWKOH1ND5ehwYhJ3OJ/BQO+StkwQjHw0XyVh4vDttzHB7QOFhPHa/o413PJ82gU/Tg=="],
@@ -2107,7 +2111,7 @@
 
     "cosmos-directory-types": ["cosmos-directory-types@0.0.6", "", {}, "sha512-9qlQ3kTNTHvhYglTXSnllGqKhrtGB08Weatw56ZqV5OqcmjuZdlY9iMtD00odgQLTEpTSQQL3gFGuqTkGdIDPA=="],
 
-    "cosmos-kit": ["cosmos-kit@2.29.1", "", { "dependencies": { "@cosmos-kit/bitgetwallet-extension": "^1.4.1", "@cosmos-kit/cdcwallet": "^2.18.1", "@cosmos-kit/coin98": "^2.16.1", "@cosmos-kit/compass": "^2.16.1", "@cosmos-kit/cosmostation": "^2.17.1", "@cosmos-kit/ctrl": "^2.16.1", "@cosmos-kit/exodus": "^2.15.1", "@cosmos-kit/fin": "^2.16.1", "@cosmos-kit/galaxy-station": "^2.16.1", "@cosmos-kit/gatewallet-extension": "1.1.2", "@cosmos-kit/keplr": "^2.17.1", "@cosmos-kit/leap": "^2.17.1", "@cosmos-kit/ledger": "^2.16.1", "@cosmos-kit/okxwallet-extension": "^2.16.1", "@cosmos-kit/omni": "^2.15.1", "@cosmos-kit/owallet": "^2.17.1", "@cosmos-kit/shell": "^2.16.1", "@cosmos-kit/tailwind": "^1.10.1", "@cosmos-kit/trust": "^2.16.1" } }, "sha512-RNKDxW6V1ov5+8ND869bXedZRkWeuRYawcByqrrLIGleiLmD1eCN7KJmWJymnPb7s9uwWLo73YNfgvITaUa/IA=="],
+    "cosmos-kit": ["cosmos-kit@2.29.2", "", { "dependencies": { "@cosmos-kit/bitgetwallet-extension": "1.4.2", "@cosmos-kit/cdcwallet": "2.18.2", "@cosmos-kit/coin98": "2.16.2", "@cosmos-kit/compass": "2.16.2", "@cosmos-kit/cosmostation": "2.17.2", "@cosmos-kit/ctrl": "2.16.2", "@cosmos-kit/exodus": "2.15.2", "@cosmos-kit/fin": "2.16.2", "@cosmos-kit/galaxy-station": "2.16.2", "@cosmos-kit/gatewallet-extension": "1.5.2", "@cosmos-kit/keplr": "2.17.2", "@cosmos-kit/leap": "2.17.2", "@cosmos-kit/ledger": "2.16.2", "@cosmos-kit/okxwallet-extension": "2.16.2", "@cosmos-kit/omni": "2.15.2", "@cosmos-kit/owallet": "2.17.2", "@cosmos-kit/shell": "2.16.2", "@cosmos-kit/tailwind": "1.10.2", "@cosmos-kit/trust": "2.16.2" } }, "sha512-KRRWNfxg9MFpnfHfE481xNV/nfcvx9MJLEYKFqjSpvkHc8/EOHfkgsKi36nXnQK8DqCAdlEr4tsseCq6FFjGvQ=="],
 
     "country-flag-icons": ["country-flag-icons@1.6.20", "", {}, "sha512-py8JiEKzjhYw6HPJ0L7SxLgCYim36UPRTZX43/kqGueUCZLSvnrqAiwW8HtQibur7mdkFQUkjOgdK+o/9FBtaw=="],
 
@@ -2146,6 +2150,8 @@
     "cssesc": ["cssesc@3.0.0", "", { "bin": { "cssesc": "bin/cssesc" } }, "sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg=="],
 
     "csstype": ["csstype@3.2.3", "", {}, "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ=="],
+
+    "curve25519-js": ["curve25519-js@0.0.4", "", {}, "sha512-axn2UMEnkhyDUPWOwVKBMVIzSQy2ejH2xRGy1wq81dqRwApXfIzfbE3hIX0ZRFBIihf/KDqK158DLwESu4AK1w=="],
 
     "daisyui": ["daisyui@5.8.2", "", {}, "sha512-InScsDXX0pbfgvWyPQ8iTHV4rNMZdfbMo85KqlQUn62/PCIjwczViw5lbotzoXy/nPrn4qjDMmx/fspuUnjBtA=="],
 
@@ -2416,6 +2422,8 @@
     "finalhandler": ["finalhandler@1.1.2", "", { "dependencies": { "debug": "2.6.9", "encodeurl": "~1.0.2", "escape-html": "~1.0.3", "on-finished": "~2.3.0", "parseurl": "~1.3.3", "statuses": "~1.5.0", "unpipe": "~1.0.0" } }, "sha512-aAWcW57uxVNrQZqFXjITpW3sIUQmHGG3qSb9mUah9MgMC4NeWhNOlNjXEYq3HjRAvL6arUviZGGJsBg6z0zsWA=="],
 
     "find-up": ["find-up@5.0.0", "", { "dependencies": { "locate-path": "^6.0.0", "path-exists": "^4.0.0" } }, "sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng=="],
+
+    "find-yarn-workspace-root": ["find-yarn-workspace-root@2.0.0", "", { "dependencies": { "micromatch": "^4.0.2" } }, "sha512-1IMnbjt4KzsQfnhnzNd8wUEgXZ44IzZaZmnLYx7D5FZlaHt2gW20Cri8Q+E/t5tIj4+epTBub+2Zxu/vNILzqQ=="],
 
     "flat-cache": ["flat-cache@3.2.0", "", { "dependencies": { "flatted": "^3.2.9", "keyv": "^4.5.3", "rimraf": "^3.0.2" } }, "sha512-CYcENa+FtcUKLmhhqyctpclsq7QF38pKjZHsGNiSQF5r4FtoKDWabFDl3hzaEQMvT1LHEysw5twgLvpYYb4vbw=="],
 
@@ -2819,6 +2827,8 @@
 
     "keyvaluestorage-interface": ["keyvaluestorage-interface@1.0.0", "", {}, "sha512-8t6Q3TclQ4uZynJY9IGr2+SsIGwK9JHcO6ootkHCGA0CrQCRy+VkouYNO2xicET6b9al7QKzpebNow+gkpCL8g=="],
 
+    "klaw-sync": ["klaw-sync@6.0.0", "", { "dependencies": { "graceful-fs": "^4.1.11" } }, "sha512-nIeuVSzdCCs6TDPTqI8w1Yre34sSq7AkZ4B3sfOBbI2CgVSB4Du4aLQijFU2+lhAFCwt9+42Hel6lQNIv6AntQ=="],
+
     "language-subtag-registry": ["language-subtag-registry@0.3.23", "", {}, "sha512-0K65Lea881pHotoGEa5gDlMxt3pctLi2RplBb7Ezh4rRdLEOtgi7n4EwK9lamnUCkKBqaeKRVebTq6BAxSkpXQ=="],
 
     "language-tags": ["language-tags@1.0.9", "", { "dependencies": { "language-subtag-registry": "^0.3.20" } }, "sha512-MbjN408fEndfiQXbFQ1vnd+1NoLDsnQW41410oQBXiyXDMYH5z505juWa4KUE1LqxRC7DgOgZDbKLxHIwm27hA=="],
@@ -2977,6 +2987,8 @@
 
     "mipd": ["mipd@0.0.7", "", { "peerDependencies": { "typescript": ">=5.0.4" }, "optionalPeers": ["typescript"] }, "sha512-aAPZPNDQ3uMTdKbuO2YmAw2TxLHO0moa4YKAyETM/DTj5FloZo+a+8tU+iv4GmW+sOxKLSRwcSFuczk+Cpt6fg=="],
 
+    "miscreant": ["miscreant@0.3.2", "", {}, "sha512-fL9KxsQz9BJB2KGPMHFrReioywkiomBiuaLk6EuChijK0BsJsIKJXdVomR+/bPj5mvbFD6wM0CM3bZio9g7OHA=="],
+
     "mitt": ["mitt@3.0.1", "", {}, "sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw=="],
 
     "mkdirp": ["mkdirp@1.0.4", "", { "bin": { "mkdirp": "bin/cmd.js" } }, "sha512-vVqVZQyf3WLx2Shd0qJ9xuvqgAyKPLAiqITEtqW0oIUjzo3PePDd6fW9iFz30ef7Ysp/oiWqbhszeGWW2T6Gzw=="],
@@ -3108,6 +3120,8 @@
     "parse-statements": ["parse-statements@1.0.11", "", {}, "sha512-HlsyYdMBnbPQ9Jr/VgJ1YF4scnldvJpJxCVx6KgqPL4dxppsWrJHCIIxQXMJrqGnsRkNPATbeMJ8Yxu7JMsYcA=="],
 
     "parseurl": ["parseurl@1.3.3", "", {}, "sha512-CiyeOxFT/JZyN5m0z9PfXw4SCBJ6Sygz1Dpl0wqjlhDEGGBP1GnsUVEL0p63hoG1fcj3fHynXi9NYO4nWOL+qQ=="],
+
+    "patch-package": ["patch-package@8.0.1", "", { "dependencies": { "@yarnpkg/lockfile": "^1.1.0", "chalk": "^4.1.2", "ci-info": "^3.7.0", "cross-spawn": "^7.0.3", "find-yarn-workspace-root": "^2.0.0", "fs-extra": "^10.0.0", "json-stable-stringify": "^1.0.2", "klaw-sync": "^6.0.0", "minimist": "^1.2.6", "open": "^7.4.2", "semver": "^7.5.3", "slash": "^2.0.0", "tmp": "^0.2.4", "yaml": "^2.2.2" }, "bin": { "patch-package": "index.js" } }, "sha512-VsKRIA8f5uqHQ7NGhwIna6Bx6D9s/1iXlA1hthBVBEbkq+t4kXD0HHt+rJhf/Z+Ci0F/HCB2hvn0qLdLG+Qxlw=="],
 
     "path-exists": ["path-exists@4.0.0", "", {}, "sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w=="],
 
@@ -3360,6 +3374,10 @@
     "sdp": ["sdp@2.12.0", "", {}, "sha512-jhXqQAQVM+8Xj5EjJGVweuEzgtGWb3tmEEpl3CLP3cStInSbVHSg0QWOGQzNq8pSID4JkpeV2mPqlMDLrm0/Vw=="],
 
     "secp256k1": ["secp256k1@4.0.4", "", { "dependencies": { "elliptic": "^6.5.7", "node-addon-api": "^5.0.0", "node-gyp-build": "^4.2.0" } }, "sha512-6JfvwvjUOn8F/jUoBY2Q1v5WY5XS+rj8qSe0v8Y4ezH4InLgTEeOOPQsRll9OV429Pvo6BCHGavIyJfr3TAhsw=="],
+
+    "secretjs": ["secretjs@1.22.1", "", { "dependencies": { "@cosmjs/amino": "^0.32.4", "@cosmjs/encoding": "0.32.3", "@cosmjs/math": "0.32.3", "@cosmjs/proto-signing": "^0.32.3", "@noble/hashes": "1.0.0", "@noble/secp256k1": "1.7.0", "big-integer": "1.6.51", "bignumber.js": "9.0.2", "bip32": "2.0.6", "bip39": "3.0.4", "cross-fetch": "3.1.5", "curve25519-js": "0.0.4", "google-protobuf": "^3.14.0", "miscreant": "0.3.2", "pako": "2.0.4", "patch-package": "^8.0.0", "protobufjs": "7.2.5", "secure-random": "1.1.2" } }, "sha512-TPnwjVHUAekbYAgb3TL8ACkymdXUiVEtsDHK7AShiHVVFWVzr6jnRR5CkPNi3mC3cSgIsGRQ0VthGRfgF5fuVA=="],
+
+    "secure-random": ["secure-random@1.1.2", "", {}, "sha512-H2bdSKERKdBV1SwoqYm6C0y+9EA94v6SUBOWO8kDndc4NoUih7Dv6Tsgma7zO1lv27wIvjlD0ZpMQk7um5dheQ=="],
 
     "semver": ["semver@7.8.5", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA=="],
 
@@ -3859,7 +3877,21 @@
 
     "@cosmjs/socket/ws": ["ws@7.5.13", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": "^5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-rsKI6xDBFVf4r/x8XyChGK04QR/XHroxs/jUcoWvtEZM8TPU/X/uIY9B1CsSzYws9ZJb/6bbBu7dPhFW00CAoA=="],
 
+    "@cosmos-kit/bitgetwallet-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/cdcwallet-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/cdcwallet-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/coin98-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
     "@cosmos-kit/coin98-extension/cosmjs-types": ["cosmjs-types@0.11.0", "", {}, "sha512-kDSkgHpRTrg1413jCNehT3P21+EBxZWFMBr9JEzVfmPiNdtuwAoLAkCYo7c7i/pTakAwyHsXbxOg8kkD+AN33w=="],
+
+    "@cosmos-kit/coin98-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/compass-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/compass-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
     "@cosmos-kit/core/@cosmjs/cosmwasm-stargate": ["@cosmjs/cosmwasm-stargate@0.36.2", "", { "dependencies": { "@cosmjs/amino": "^0.36.2", "@cosmjs/crypto": "^0.36.2", "@cosmjs/encoding": "^0.36.2", "@cosmjs/math": "^0.36.2", "@cosmjs/proto-signing": "^0.36.2", "@cosmjs/stargate": "^0.36.2", "@cosmjs/tendermint-rpc": "^0.36.2", "@cosmjs/utils": "^0.36.2", "cosmjs-types": "^0.10.1", "pako": "^2.1.0" } }, "sha512-BU7i/gpvOkghR7XOhI5yT/KJuq3Sqexge2LrU+sBG//vN2ZKDdbLmjwP0S1IMP7aD8IWJfgEM41qbzWEILoPxw=="],
 
@@ -3867,15 +3899,57 @@
 
     "@cosmos-kit/core/uuid": ["uuid@9.0.1", "", { "bin": { "uuid": "dist/bin/uuid" } }, "sha512-b+1eJOlsR9K8HJpow9Ok3fiWOWSIcIzXodvv0rQjVoOVNpWMpxf1wZNpt4y9h10odCNrqnYp1OBzRktckBe3sA=="],
 
+    "@cosmos-kit/cosmostation-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/cosmostation-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
     "@cosmos-kit/cosmostation-mobile/@chain-registry/cosmostation": ["@chain-registry/cosmostation@1.67.13", "", { "dependencies": { "@chain-registry/types": "^0.46.11", "@chain-registry/utils": "^1.47.11", "@cosmostation/extension-client": "0.1.15" } }, "sha512-J3msIvzVlXC38fSqp5q82bcrGKqX7PC9gflNntp9wIQRZYitelcy3m1/oBBqF+TkGK7uZNbkv95je2BcX/aRrg=="],
+
+    "@cosmos-kit/ctrl-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
     "@cosmos-kit/exodus-extension/react-icons": ["react-icons@4.4.0", "", { "peerDependencies": { "react": "*" } }, "sha512-fSbvHeVYo/B5/L4VhB7sBA1i2tS8MkT0Hb9t2H1AVPkwGfVHLJCqyr2Py9dKMxsyM63Eng1GkdZfbWj+Fmv8Rg=="],
 
+    "@cosmos-kit/fin-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/fin-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/galaxy-station-extension/cosmjs-types": ["cosmjs-types@0.10.1", "", {}, "sha512-CENXb4O5GN+VyB68HYXFT2SOhv126Z59631rZC56m8uMWa6/cSlFeai8BwZGT1NMepw0Ecf+U8XSOnBzZUWh9Q=="],
+
+    "@cosmos-kit/galaxy-station-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/gatewallet-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/gatewallet-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
     "@cosmos-kit/keplr-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/keplr-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/keplr-mobile/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/keplr-mobile/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/leap-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/leap-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/leap-metamask-cosmos-snap/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/okxwallet-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/okxwallet-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
     "@cosmos-kit/owallet-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
 
+    "@cosmos-kit/owallet-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
     "@cosmos-kit/owallet-mobile/@chain-registry/keplr": ["@chain-registry/keplr@1.68.2", "", { "dependencies": { "@chain-registry/types": "^0.45.1", "@keplr-wallet/cosmos": "0.12.28", "@keplr-wallet/crypto": "0.12.28", "semver": "^7.5.0" } }, "sha512-H3rdf/cLx7bNyyKo+1nI9HpLTlLzyeqi0Rmt+ggwtFRC63ZmDaMg/3vPY4rHvu38OdcaOid4Nyfc+7h3EEPW8Q=="],
+
+    "@cosmos-kit/shell-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
+
+    "@cosmos-kit/shell-extension/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
+
+    "@cosmos-kit/trust-extension/@keplr-wallet/types": ["@keplr-wallet/types@0.12.300", "", { "dependencies": { "long": "^4.0.0" }, "peerDependencies": { "starknet": "^8" } }, "sha512-jtkTEZA3BomDeYIwkNG5dhd8kOP9ddKRq/JFEyDma4fta/0I1mLAYyRpBWiZ4sO6W8UppYSIH4zEbesAHZmzDA=="],
 
     "@cosmsnap/snapper/@keplr-wallet/proto-types": ["@keplr-wallet/proto-types@0.12.12", "", { "dependencies": { "long": "^4.0.0", "protobufjs": "^6.11.2" } }, "sha512-iAqqNlJpxu/8j+SwOXEH2ymM4W0anfxn+eNeWuqz2c/0JxGTWeLURioxQmCtewtllfHdDHHcoQ7/S+NmXiaEgQ=="],
 
@@ -4381,6 +4455,8 @@
 
     "color-string/color-name": ["color-name@2.1.0", "", {}, "sha512-1bPaDNFm0axzE4MEAzKPuqKWeRaT43U/hyxKPBdqTfmPF+d6n7FSoTFxLVULUJOmiLp01KjhIPPH+HrXZJN4Rg=="],
 
+    "cosmos-kit/@cosmos-kit/ledger": ["@cosmos-kit/ledger@2.16.2", "", { "dependencies": { "@cosmos-kit/core": "2.18.2", "@ledgerhq/hw-app-cosmos": "^6.30.4", "@ledgerhq/hw-transport-webhid": "^6.30.0", "@ledgerhq/hw-transport-webusb": "^6.29.4", "chain-registry": "^1.64.13" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.4", "@cosmjs/crypto": ">=0.32.4", "@cosmjs/encoding": ">=0.32.4", "@cosmjs/proto-signing": ">=0.32.4" } }, "sha512-35OvVNSINVLcxlVlFldxA8VdyHleKOj5Dn7wPFniIWZ+ORwA3iGaVAHJWEbP7EOfocUjwq6Jg17a9tz8QPsyoA=="],
+
     "crc/buffer": ["buffer@5.7.1", "", { "dependencies": { "base64-js": "^1.3.1", "ieee754": "^1.1.13" } }, "sha512-EHcyIPBQ4BSGlvjB16k5KgAJ27CIsHY/2JBmCRReo48y9rQ3MaUzWX3KVlBa4U7MyX02HdVj0K7C3WaB3ju7FQ=="],
 
     "create-ecdh/bn.js": ["bn.js@4.12.5", "", {}, "sha512-3aRg6/JxfffFD+OlOjOFR3Vo79l39ooBTFucxx+MT3dhCtzn3EmiUPQo+6/OZuI2jbXi3YKgmiTFBgChQMwIRQ=="],
@@ -4523,6 +4599,12 @@
 
     "obj-multiplex/readable-stream": ["readable-stream@2.3.8", "", { "dependencies": { "core-util-is": "~1.0.0", "inherits": "~2.0.3", "isarray": "~1.0.0", "process-nextick-args": "~2.0.0", "safe-buffer": "~5.1.1", "string_decoder": "~1.1.1", "util-deprecate": "~1.0.1" } }, "sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA=="],
 
+    "patch-package/ci-info": ["ci-info@3.9.0", "", {}, "sha512-NIxF55hv4nSqQswkAeiOi1r83xy8JldOFDTWiug55KBu9Jnblncd2U6ViHmYgHf01TPZS77NJBhBMKdWj9HQMQ=="],
+
+    "patch-package/slash": ["slash@2.0.0", "", {}, "sha512-ZYKh3Wh2z1PpEXWr0MpSBZ0V6mZHAQfYevttO11c51CaWjGTaadiKZ+wVt1PbMlDV5qhMFslpZCemhwOK7C89A=="],
+
+    "patch-package/yaml": ["yaml@2.9.1", "", { "bin": { "yaml": "bin.mjs" } }, "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="],
+
     "permissionless/ox": ["ox@0.9.6", "", { "dependencies": { "@adraffy/ens-normalize": "^1.11.0", "@noble/ciphers": "^1.3.0", "@noble/curves": "1.9.1", "@noble/hashes": "^1.8.0", "@scure/bip32": "^1.7.0", "@scure/bip39": "^1.6.0", "abitype": "^1.0.9", "eventemitter3": "5.0.1" }, "peerDependencies": { "typescript": ">=5.4.0" }, "optionalPeers": ["typescript"] }, "sha512-8SuCbHPvv2eZLYXrNmC0EC12rdzXQLdhnOMlHDW2wiCPLxBrOOJwX5L5E61by+UjTPOryqQiRSnjIKCI+GykKg=="],
 
     "porto/ox": ["ox@0.9.6", "", { "dependencies": { "@adraffy/ens-normalize": "^1.11.0", "@noble/ciphers": "^1.3.0", "@noble/curves": "1.9.1", "@noble/hashes": "^1.8.0", "@scure/bip32": "^1.7.0", "@scure/bip39": "^1.6.0", "abitype": "^1.0.9", "eventemitter3": "5.0.1" }, "peerDependencies": { "typescript": ">=5.4.0" }, "optionalPeers": ["typescript"] }, "sha512-8SuCbHPvv2eZLYXrNmC0EC12rdzXQLdhnOMlHDW2wiCPLxBrOOJwX5L5E61by+UjTPOryqQiRSnjIKCI+GykKg=="],
@@ -4568,6 +4650,20 @@
     "salmon-adapter-sdk/eventemitter3": ["eventemitter3@4.0.7", "", {}, "sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw=="],
 
     "secp256k1/node-addon-api": ["node-addon-api@5.1.0", "", {}, "sha512-eh0GgfEkpnoWDq+VY8OyvYhFEzBk6jIYbRKdIlyTiAXIVJ8PyBaKb0rp7oDtoddbdoHWhq8wwr+XZ81F1rpNdA=="],
+
+    "secretjs/@noble/hashes": ["@noble/hashes@1.0.0", "", {}, "sha512-DZVbtY62kc3kkBtMHqwCOfXrT/hnoORy5BJ4+HU1IR59X0KWAOqsfzQPcUl/lQLlG7qXbe/fZ3r/emxtAl+sqg=="],
+
+    "secretjs/big-integer": ["big-integer@1.6.51", "", {}, "sha512-GPEid2Y9QU1Exl1rpO9B2IPJGHPSupF5GnVIP0blYvNOMer2bTvSWs1jGOUg04hTmu67nmLsQ9TBo1puaotBHg=="],
+
+    "secretjs/bignumber.js": ["bignumber.js@9.0.2", "", {}, "sha512-GAcQvbpsM0pUb0zw1EI0KhQEZ+lRwR5fYaAp3vPOYuP7aDvGy6cVN6XHLauvF8SOga2y0dcLcjt3iQDTSEliyw=="],
+
+    "secretjs/bip39": ["bip39@3.0.4", "", { "dependencies": { "@types/node": "11.11.6", "create-hash": "^1.1.0", "pbkdf2": "^3.0.9", "randombytes": "^2.0.1" } }, "sha512-YZKQlb752TrUWqHWj7XAwCSjYEgGAk+/Aas3V7NyjQeZYsztO8JnQUaCWhcnL4T+jL8nvB8typ2jRPzTlgugNw=="],
+
+    "secretjs/cross-fetch": ["cross-fetch@3.1.5", "", { "dependencies": { "node-fetch": "2.6.7" } }, "sha512-lvb1SBsI0Z7GDwmuid+mU3kWVBwTVUbe7S0H52yaaAdQOXq2YktTCZdlAcNKFzE6QtRz0snpw9bNiPeOIkkQvw=="],
+
+    "secretjs/pako": ["pako@2.0.4", "", {}, "sha512-v8tweI900AUkZN6heMU/4Uy4cXRc2AYNRggVmTR+dEncawDJgCdLMximOVA2p4qO57WMynangsfGRb5WD6L1Bg=="],
+
+    "secretjs/protobufjs": ["protobufjs@7.2.5", "", { "dependencies": { "@protobufjs/aspromise": "^1.1.2", "@protobufjs/base64": "^1.1.2", "@protobufjs/codegen": "^2.0.4", "@protobufjs/eventemitter": "^1.1.0", "@protobufjs/fetch": "^1.1.0", "@protobufjs/float": "^1.0.2", "@protobufjs/inquire": "^1.1.0", "@protobufjs/path": "^1.1.2", "@protobufjs/pool": "^1.1.0", "@protobufjs/utf8": "^1.1.0", "@types/node": ">=13.7.0", "long": "^5.0.0" } }, "sha512-gGXRSXvxQ7UiPgfw8gevrfRWcTlSbOFg+p/N+JVJEK5VhueL2miT6qTymqAmjr1Q5WbOCyJbyrk6JfWKwlFn6A=="],
 
     "send/encodeurl": ["encodeurl@1.0.2", "", {}, "sha512-TPJXq8JqFaVYm2CWmPvnP2Iyo4ZSM7/QKcSmuMLDObfpH5fi7RUGmd/rTDf+rut/saiDiQEeVTNgAmJEdAOx0w=="],
 
@@ -4711,13 +4807,37 @@
 
     "@cosmjs/cosmwasm/@cosmjs/tendermint-rpc/@cosmjs/stream": ["@cosmjs/stream@0.39.0", "", { "dependencies": { "xstream": "^11.14.0" } }, "sha512-h56it+ku5F6nlO94VyVAyz3pQqYsGRJ8v+5Y5erXYlQ0Qmr+rLrlSMCiViFEMK9INRSilAypdI5hKPCzotiqRg=="],
 
+    "@cosmos-kit/cdcwallet-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/coin98-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/compass-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
     "@cosmos-kit/core/@cosmjs/cosmwasm-stargate/@cosmjs/tendermint-rpc": ["@cosmjs/tendermint-rpc@0.36.2", "", { "dependencies": { "@cosmjs/crypto": "^0.36.2", "@cosmjs/encoding": "^0.36.2", "@cosmjs/json-rpc": "^0.36.2", "@cosmjs/math": "^0.36.2", "@cosmjs/socket": "^0.36.2", "@cosmjs/stream": "^0.36.2", "@cosmjs/utils": "^0.36.2", "readonly-date": "^1.0.0", "xstream": "^11.14.0" } }, "sha512-76Z99C1NVf/Yv/1bWU0wul8MhRwVdqiZxqU5bcHqvJLoQ2nKUfGpSSYRdbMHfZ63J8ryRqQ95uPvPTfrBb+agw=="],
+
+    "@cosmos-kit/cosmostation-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/fin-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/gatewallet-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/keplr-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/keplr-mobile/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/leap-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/okxwallet-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
+
+    "@cosmos-kit/owallet-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
 
     "@cosmos-kit/owallet-mobile/@chain-registry/keplr/@keplr-wallet/cosmos": ["@keplr-wallet/cosmos@0.12.28", "", { "dependencies": { "@ethersproject/address": "^5.6.0", "@keplr-wallet/common": "0.12.28", "@keplr-wallet/crypto": "0.12.28", "@keplr-wallet/proto-types": "0.12.28", "@keplr-wallet/simple-fetch": "0.12.28", "@keplr-wallet/types": "0.12.28", "@keplr-wallet/unit": "0.12.28", "bech32": "^1.1.4", "buffer": "^6.0.3", "long": "^4.0.0", "protobufjs": "^6.11.2" } }, "sha512-IuqmSBgKgIeWBA0XGQKKs28IXFeFMCrfadCbtiZccNc7qnNr5Y/Cyyk01BPC8Dd1ZyEyAByoICgrxvtGN0GGvA=="],
 
     "@cosmos-kit/owallet-mobile/@chain-registry/keplr/@keplr-wallet/crypto": ["@keplr-wallet/crypto@0.12.28", "", { "dependencies": { "@ethersproject/keccak256": "^5.5.0", "bip32": "^2.0.6", "bip39": "^3.0.3", "bs58check": "^2.1.2", "buffer": "^6.0.3", "crypto-js": "^4.0.0", "elliptic": "^6.5.3", "sha.js": "^2.4.11" } }, "sha512-le1je+78/4213qshSMgQTYqhCCvzsL9+YfhjXg1kd/ali69MLWK8L8Z09ducHPS6C+LqQXXTNJQpbH2uiFSd5w=="],
 
     "@cosmos-kit/owallet-mobile/@chain-registry/keplr/semver": ["semver@7.7.3", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-SdsKMrI9TdgjdweUSR9MweHA4EJ8YxHn8DFaDisvhVlUOe4BF1tLD7GAj0lIqWVl+dPb/rExr0Btby5loQm20Q=="],
+
+    "@cosmos-kit/shell-extension/@keplr-wallet/types/long": ["long@4.0.0", "", {}, "sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA=="],
 
     "@cosmsnap/snapper/@keplr-wallet/proto-types/protobufjs": ["protobufjs@6.11.6", "", { "dependencies": { "@protobufjs/aspromise": "^1.1.2", "@protobufjs/base64": "^1.1.2", "@protobufjs/codegen": "^2.0.4", "@protobufjs/eventemitter": "^1.1.0", "@protobufjs/fetch": "^1.1.0", "@protobufjs/float": "^1.0.2", "@protobufjs/inquire": "^1.1.0", "@protobufjs/path": "^1.1.2", "@protobufjs/pool": "^1.1.0", "@protobufjs/utf8": "^1.1.0", "@types/long": "^4.0.1", "@types/node": ">=13.7.0", "long": "^4.0.0" }, "bin": { "pbjs": "bin/pbjs", "pbts": "bin/pbts" } }, "sha512-k8BHqgPBOtrlougZZqF2uUk5Z7bN8f0wj+3e8M3hvtSv0NBAz4VBy5f6R5Nxq/l+i7mRFTgNZb2trxqTpHNY/A=="],
 
@@ -5238,6 +5358,12 @@
     "react-native/yargs/yargs-parser": ["yargs-parser@21.1.1", "", {}, "sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw=="],
 
     "ripemd160/hash-base/readable-stream": ["readable-stream@2.3.8", "", { "dependencies": { "core-util-is": "~1.0.0", "inherits": "~2.0.3", "isarray": "~1.0.0", "process-nextick-args": "~2.0.0", "safe-buffer": "~5.1.1", "string_decoder": "~1.1.1", "util-deprecate": "~1.0.1" } }, "sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA=="],
+
+    "secretjs/bip39/@types/node": ["@types/node@11.11.6", "", {}, "sha512-Exw4yUWMBXM3X+8oqzJNRqZSwUAaS4+7NdvHqQuFi/d+synz++xmX3QIf+BFqneW8N31R8Ky+sikfZUXq07ggQ=="],
+
+    "secretjs/cross-fetch/node-fetch": ["node-fetch@2.6.7", "", { "dependencies": { "whatwg-url": "^5.0.0" }, "peerDependencies": { "encoding": "^0.1.0" }, "optionalPeers": ["encoding"] }, "sha512-ZjMPFEfVx5j+y2yF35Kzx5sF7kDzxuDj6ziH4FFbOp87zKDZNx8yExJIb05OGF4Nlt9IHFIMBkRl41VdvcNdbQ=="],
+
+    "secretjs/protobufjs/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
     "through2/readable-stream/isarray": ["isarray@0.0.1", "", {}, "sha512-D2S+3GLxWH+uhrNEcoh/fnmYeP8E8/zHl644d/jdA0g2uyXvy3sb0qxotE+ne0LtccHknQzWwZEzhak7oJ0COQ=="],
 
