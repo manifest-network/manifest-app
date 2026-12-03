@@ -15,7 +15,6 @@
  * the onWalletClicked() function (which is the main handler for selecting / connecting to wallets).
  */
 import { State } from '@cosmos-kit/core';
-import { Web3AuthClient, Web3AuthWallet } from '@cosmos-kit/web3auth';
 import { Dialog, Portal, Transition } from '@headlessui/react';
 import type { ChainWalletBase, WalletModalProps } from 'cosmos-kit';
 import { WalletStatus } from 'cosmos-kit';
@@ -24,6 +23,7 @@ import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'reac
 import { ToastProvider } from '@/contexts/toastContext';
 import { useDeviceDetect } from '@/hooks';
 import { useClientReset } from '@/hooks/useClientReset';
+import { Web3AuthClient } from '@/lib/web3auth';
 
 import {
   Connected,
@@ -232,12 +232,19 @@ export const TailwindModal: React.FC<
       setQRWallet(undefined);
       setCurrentView(ModalView.Connecting);
 
-      const timeoutId = setTimeout(() => {
-        if (wallet?.walletStatus === WalletStatus.Connecting) {
-          wallet.disconnect();
-          setCurrentView(ModalView.Error);
-        }
-      }, 30000);
+      // OAuth/OTP completion belongs to the SDK. A modal deadline must not
+      // disconnect a login that the user is still approving in another window.
+      const timeoutId =
+        wallet.client instanceof Web3AuthClient
+          ? undefined
+          : setTimeout(() => {
+              if (wallet?.walletStatus === WalletStatus.Connecting) {
+                void wallet
+                  .disconnect()
+                  .catch(error => console.error('Wallet disconnect failed:', error));
+                setCurrentView(ModalView.Error);
+              }
+            }, 30000);
 
       walletRepo
         ?.connect(name)
@@ -326,8 +333,14 @@ export const TailwindModal: React.FC<
     if (qrWallet?.walletStatus === WalletStatus.Connecting) {
       qrWallet.disconnect();
     }
+    if (
+      current?.client instanceof Web3AuthClient &&
+      current.walletStatus === WalletStatus.Connecting
+    ) {
+      void current.disconnect().catch(error => console.error('Wallet disconnect failed:', error));
+    }
     setOpen(false);
-  }, [setOpen, qrWallet]);
+  }, [setOpen, qrWallet, current]);
 
   /**
    * If the user clicks "Back to Wallet List" while a QR code is displayed,
@@ -372,7 +385,7 @@ export const TailwindModal: React.FC<
                 try {
                   const emailWallet = walletRepo?.wallets.find(
                     w => w.walletInfo.prettyName === 'Email'
-                  ) as Web3AuthWallet | undefined;
+                  );
 
                   if (emailWallet?.client instanceof Web3AuthClient) {
                     // Provide the user's email to the client before connecting
@@ -394,9 +407,7 @@ export const TailwindModal: React.FC<
               onClose={onCloseModal}
               onReturn={() => setCurrentView(ModalView.WalletList)}
               onSubmit={phone => {
-                const smsWallet = walletRepo?.wallets.find(
-                  w => w.walletInfo.prettyName === 'SMS'
-                ) as Web3AuthWallet | undefined;
+                const smsWallet = walletRepo?.wallets.find(w => w.walletInfo.prettyName === 'SMS');
 
                 if (smsWallet?.client instanceof Web3AuthClient) {
                   // Provide the user's phone number to the client before connecting
@@ -412,9 +423,28 @@ export const TailwindModal: React.FC<
             <Connected
               onClose={onCloseModal}
               onReturn={() => setCurrentView(ModalView.WalletList)}
-              disconnect={() => {
-                current?.disconnect();
-                forceCompleteReset();
+              disconnect={async () => {
+                try {
+                  await current?.disconnect();
+                  if (
+                    current?.client instanceof Web3AuthClient &&
+                    current.client.logoutResult.kind === 'remote-error'
+                  ) {
+                    current.setState(State.Error);
+                    current.setMessage(
+                      'Disconnected on this device. Remote logout failed; reconnect when your connection is available to finish signing out.'
+                    );
+                    setCurrentView(ModalView.Error);
+                    return;
+                  }
+                  await forceCompleteReset();
+                } catch (error) {
+                  current?.setState(State.Error);
+                  current?.setMessage(
+                    error instanceof globalThis.Error ? error.message : String(error)
+                  );
+                  setCurrentView(ModalView.Error);
+                }
               }}
               name={currentWalletData?.prettyName!}
               logo={currentWalletData?.logo!.toString() ?? ''}
@@ -428,6 +458,9 @@ export const TailwindModal: React.FC<
           let subtitle: string;
           if (currentWalletData!?.mode === 'wallet-connect') {
             subtitle = `Approve ${currentWalletData!.prettyName} connection request on your mobile device.`;
+          } else if (current?.client instanceof Web3AuthClient) {
+            subtitle =
+              'Complete sign-in in the login window. You can cancel to return to the wallet list.';
           } else {
             subtitle = `Open the ${
               currentWalletData!?.prettyName
@@ -436,7 +469,14 @@ export const TailwindModal: React.FC<
           return (
             <Connecting
               onClose={onCloseModal}
-              onReturn={() => setCurrentView(ModalView.WalletList)}
+              onReturn={() => {
+                if (current?.client instanceof Web3AuthClient) {
+                  void current
+                    .disconnect()
+                    .catch(error => console.error('Wallet disconnect failed:', error));
+                }
+                setCurrentView(ModalView.WalletList);
+              }}
               name={currentWalletData?.prettyName!}
               logo={currentWalletData?.logo!.toString() ?? ''}
               title="Requesting Connection"
@@ -453,6 +493,7 @@ export const TailwindModal: React.FC<
           return (
             <Error
               currentWalletName={currentWalletName ?? ''}
+              message={current?.message}
               onClose={onCloseModal}
               onReturn={() => setCurrentView(ModalView.WalletList)}
               logo={currentWalletData?.logo!.toString() ?? ''}

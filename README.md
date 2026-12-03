@@ -26,27 +26,42 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 
 ### Web3Auth
 
-Social login uses Web3Auth Modal v11 through `@cosmos-kit/web3auth`. Two versioned Bun patches
-in `patches/` adapt Cosmos Kit 2.18.1:
+Social login uses Web3Auth Modal v11 through the application-owned TypeScript adapter in
+`lib/web3auth/`. `@cosmos-kit/web3auth` supplies its unchanged signing worker, encrypted worker
+transport, and Cosmos signer. The only Bun patch is the small Cosmos Kit core `restore()` hook
+that separates automatic restoration from interactive connection.
 
-- The Web3Auth adapter uses `connection.ethereumProvider` and waits for SDK events. In the
-  default connect-and-sign mode it waits for `AUTHORIZED`; `CONNECTED` is final only in
-  connect-only mode. Initialization/restoration is bounded at 60 seconds, interactive login
-  at two minutes, and each signing-worker handshake at ten seconds.
-- Cosmos Kit's wallet manager calls an optional `restore()` hook before automatic reconnect.
-  The adapter exposes its client immediately and shares concurrent setup attempts. Confirmed
-  missing sessions clear the saved wallet selection; network, timeout, and worker failures
-  preserve it and expose an error for retry, without starting OAuth.
+The lifecycle contract is explicit:
 
-Passwordless sessions restore without another login hint. Both `sessionId` and
-`nonce`/`loginParams` redirect callbacks are handled by the SDK; a pending redirect marker is
-retained after a transient failure so a reload can retry an already-consumed callback. Before
-reusing a session, the adapter checks its login method and any supplied email/SMS hint. An
-explicit login for another account completes logout before starting the requested login.
+| Operation      | Owner and outcome                                                                                                                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Restore        | Never opens OAuth. Returns `restored` or `absent`; network failures are errors, not absence. Only confirmed absence clears the saved wallet.                                                                                      |
+| Login          | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                          |
+| Cancel         | Immediately invalidates local signing. A pending SDK operation keeps the shared session occupied until it settles; late success is logged out and cannot publish a worker.                                                        |
+| Disconnect     | Always destroys local signing before remote I/O. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session.                                                                   |
+| Change account | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP. |
 
-Bun applies both patches during installation, including Docker builds. Dependabot ignores
-`@web3auth/*`, `@cosmos-kit/web3auth`, and `@cosmos-kit/core`: update their pins and patches
-together by hand, then run the adapter and installed-SDK lifecycle tests.
+The client state is a discriminated union: only `ready` owns a `SigningSession`. Worker keys and
+ownership use JavaScript `#private` fields, retaining runtime privacy as well as compile-time
+checks. Only an
+`AuthorizedSession`, constructed after validating the SDK state and provider, can prepare a
+worker. The app explicitly retains connect-only mode; the SDK boundary also supports the v11
+default by waiting for `AUTHORIZED`. Initialization is bounded at 60 seconds and worker
+handshakes at ten seconds. Human interaction has no application deadline. Cancelling a popup
+cannot close every provider's window; close that window before starting another sign-in.
+
+The client is available before restoration starts. Concurrent clicks share preparation; an
+explicit click can retry a failed silent restore. Both `sessionId` and `nonce`/`loginParams`
+callbacks are consumed by the SDK. A transient return-path failure retains the redirect marker
+for reload/retry; Back without a callback or session clears it quietly.
+
+Run `bun run typecheck:web3auth` for the isolated strict type check and compile-time contract
+regressions, plus `bun test tests/web3AuthAdapter.test.ts tests/web3AuthSdk.test.ts` for lifecycle
+tests. CI runs both. Installed-SDK tests exercise event ordering, logout, and the actual expired
+cached-session connector path; they replace remote responses and do not prove browser OAuth.
+
+Dependabot ignores `@web3auth/*`, `@cosmos-kit/web3auth`, and `@cosmos-kit/core`: update their
+pins and the core patch together, then validate the lifecycle and browser flows.
 
 Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs

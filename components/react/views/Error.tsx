@@ -12,12 +12,14 @@ export const Error = ({
   onReturn,
   onReconnect,
   logo,
+  message,
 }: {
   currentWalletName: string;
   onClose: () => void;
   onReturn: () => void;
   onReconnect: () => void;
   logo: string;
+  message?: string;
 }) => {
   const isDarkMode = document.documentElement.classList.contains('dark');
 
@@ -52,7 +54,7 @@ export const Error = ({
             height={16}
           />
         </div>
-        <p className="mt-3 font-medium text-base-content">An error has occured</p>
+        <p className="mt-3 font-medium text-base-content">{message || 'An error has occurred'}</p>
         <p className="mt-1 text-sm text-content-muted">
           You may attempt to reconnect to your {currentWalletName} wallet{' '}
         </p>

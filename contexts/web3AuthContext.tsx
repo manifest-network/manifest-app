@@ -1,15 +1,10 @@
 import { MainWalletBase } from '@cosmos-kit/core';
-import {
-  SignData,
-  Web3AuthClient,
-  Web3AuthWallet,
-  makeWeb3AuthWallets,
-} from '@cosmos-kit/web3auth';
-import type { WEB3AUTH_NETWORK_TYPE } from '@web3auth/modal';
+import { CONNECTOR_INITIAL_AUTHENTICATION_MODE, type WEB3AUTH_NETWORK_TYPE } from '@web3auth/modal';
 import { wallets as cosmosWallets } from 'cosmos-kit';
 import { ReactNode, createContext, useCallback, useMemo, useState } from 'react';
 
 import env from '@/config/env';
+import { SignData, Web3AuthClient, Web3AuthWallet, makeWeb3AuthWallets } from '@/lib/web3auth';
 
 export interface Web3AuthContextType {
   prompt?: {
@@ -123,6 +118,9 @@ export const Web3AuthProvider = ({ children }: { children: ReactNode }) => {
           // Don't load Web3Auth's Segment analytics (analytics.js plus remotely configured
           // plugins) into the wallet origin, where social-login key material lives.
           disableAnalytics: true,
+          // Cosmos signing uses the exported key in our worker; retain v10's
+          // connect-only behavior instead of requesting wallet-services auth.
+          initialAuthenticationMode: CONNECTOR_INITIAL_AUTHENTICATION_MODE.CONNECT_ONLY,
         },
         promptSign: async (_, signData) =>
           new Promise(resolve =>

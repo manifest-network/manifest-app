@@ -9,7 +9,7 @@ import { Web3AuthContext, Web3AuthProvider } from '../web3AuthContext';
 describe('Web3AuthContext', () => {
   beforeEach(() => {
     // Mock the required modules
-    mockModule('@cosmos-kit/web3auth', () => ({
+    mockModule('@/lib/web3auth', () => ({
       makeWeb3AuthWallets: jest.fn().mockReturnValue([]),
       Web3AuthWallet: class MockWeb3AuthWallet {
         walletStatus = 'Disconnected';
@@ -51,7 +51,7 @@ describe('Web3AuthContext', () => {
     // Guards against loading Segment's analytics.js (and its remotely configured plugins)
     // into the wallet origin, where social-login key material lives.
     const makeWeb3AuthWallets = jest.fn().mockReturnValue([]);
-    mockModule.force('@cosmos-kit/web3auth', () => ({ makeWeb3AuthWallets }));
+    mockModule.force('@/lib/web3auth', () => ({ makeWeb3AuthWallets }));
 
     render(
       <Web3AuthProvider>
@@ -227,7 +227,7 @@ describe('Web3AuthContext', () => {
     }
 
     // Mock the module to return our error wallet
-    mockModule.force('@cosmos-kit/web3auth', () => ({
+    mockModule.force('@/lib/web3auth', () => ({
       makeWeb3AuthWallets: jest.fn().mockReturnValue([new MockWeb3AuthWallet()]),
       Web3AuthWallet: MockWeb3AuthWallet,
       Web3AuthClient: MockWeb3AuthClient,
@@ -278,7 +278,7 @@ describe('Web3AuthContext', () => {
     }
 
     // Mock the module to trigger error in the first forEach loop
-    mockModule.force('@cosmos-kit/web3auth', () => ({
+    mockModule.force('@/lib/web3auth', () => ({
       makeWeb3AuthWallets: jest.fn().mockReturnValue([new MockWeb3AuthWallet()]),
       Web3AuthWallet: MockWeb3AuthWallet,
       Web3AuthClient: MockWeb3AuthClient,

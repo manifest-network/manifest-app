@@ -18,7 +18,8 @@
     "test:coverage:lcov": "bun run test:coverage --coverage-reporter=lcov --coverage-dir ./coverage",
     "coverage:upload": "codecov",
     "ibc-transfer": "tsx scripts/ibcTransferAll.ts",
-    "print-tokens": "tsx scripts/printAllTokens.ts"
+    "print-tokens": "tsx scripts/printAllTokens.ts",
+    "typecheck:web3auth": "tsc --project tsconfig.web3auth.json --noEmit"
   },
   "author": "The Lifted Initiative",
   "license": "MIT",
@@ -136,7 +137,6 @@
     "."
   ],
   "patchedDependencies": {
-    "@cosmos-kit/web3auth@2.18.1": "patches/@cosmos-kit%2Fweb3auth@2.18.1.patch",
     "@cosmos-kit/core@2.18.1": "patches/@cosmos-kit%2Fcore@2.18.1.patch"
   }
 }

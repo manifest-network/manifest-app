@@ -1,5 +1,5 @@
-import { Web3AuthClient } from '@cosmos-kit/web3auth/esm/extension/client.js';
-import type { Auth } from '@web3auth/auth';
+import { web3AuthWalletInfo } from '@cosmos-kit/web3auth/esm/extension/registry';
+import { Auth } from '@web3auth/auth';
 import {
   type AuthConnectorType,
   CHAIN_NAMESPACES,
@@ -15,6 +15,10 @@ import {
 } from '@web3auth/no-modal';
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
+import { Web3AuthClient } from '@/lib/web3auth/client';
+import { SessionCoordinator } from '@/lib/web3auth/operation';
+import { logoutKey } from '@/lib/web3auth/sdk';
+import { Web3AuthWallet } from '@/lib/web3auth/wallet';
 import { clearAllMocks, mockModule } from '@/tests/mock';
 
 // Use the installed SDK's connector, provider, event forwarding and logout.
@@ -53,7 +57,11 @@ class SessionSDK extends Web3AuthNoModal {
     this.auth = authConnector()({
       coreOptions: this.coreOptions,
       analytics: this.analytics,
-      projectConfig: { embeddedWalletAuth: [] } as unknown as ProjectConfig,
+      projectConfig: {
+        embeddedWalletAuth: [
+          { authConnection: 'google', authConnectionId: 'test-google', isDefault: true },
+        ],
+      } as unknown as ProjectConfig,
     }) as AuthConnectorType;
     this.auth.authInstance = {
       privKey: '01'.repeat(32),
@@ -76,6 +84,15 @@ class SessionSDK extends Web3AuthNoModal {
     this.on(CONNECTOR_EVENTS.CONNECTED, () => this.connectedEvent.resolve());
   }
 
+  async initExpiredSession() {
+    await this.setupCommonJRPCProvider();
+    this.connectors = [this.auth];
+    this.subscribeToConnectorEvents(this.auth);
+    // Exercise the installed AuthConnector.init, including the cached-connector
+    // path that discovers no Auth session and emits REHYDRATION_ERROR.
+    await this.auth.init({ chainId: '0x1', autoConnect: true, getAuthTokenInfo: false });
+  }
+
   override async init() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
@@ -95,6 +112,14 @@ afterEach(() => {
   clearAllMocks();
   jest.restoreAllMocks();
   localStorage.removeItem(WEB3AUTH_STATE_STORAGE_KEY);
+  localStorage.removeItem('cosmos-kit@2:core//current-wallet');
+  localStorage.removeItem(
+    logoutKey({
+      loginProvider: 'google',
+      client: { clientId: 'test-client', web3AuthNetwork: WEB3AUTH_NETWORK.SAPPHIRE_DEVNET },
+      promptSign: async () => true,
+    })
+  );
 });
 
 describe('installed Web3Auth v11 session lifecycle', () => {
@@ -114,6 +139,40 @@ describe('installed Web3Auth v11 session lifecycle', () => {
     expect(sdk.remoteLogout).toHaveBeenCalledTimes(1);
   });
 
+  test('classifies the real cached-auth rehydration failure as an absent session on the first load', async () => {
+    // Keep the actual Auth object and connector path; stub the remote iframe
+    // initialization so this fixture has no session and makes no network calls.
+    // Bun may load both conditional exports when the wider suite also uses
+    // require() through mockModule. Stub both copies of the same SDK boundary.
+    const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+    const initialization = [...authClasses].map(AuthClass =>
+      spyOn(AuthClass.prototype, 'init').mockResolvedValue(undefined)
+    );
+    const sdk = new SessionSDK(true);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initExpiredSession());
+    const rehydrationError = jest.fn();
+    sdk.on(CONNECTOR_EVENTS.REHYDRATION_ERROR, rehydrationError);
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    const wallet = new Web3AuthWallet(
+      {
+        ...web3AuthWalletInfo,
+        name: 'web3auth_google',
+        options: { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+      },
+      new SessionCoordinator()
+    );
+    wallet.setChains([]);
+    wallet.setEnv({ device: 'desktop' });
+    localStorage.setItem('cosmos-kit@2:core//current-wallet', wallet.walletName);
+    await wallet.initClient();
+    expect(await wallet.restore()).toBe(false);
+    expect(initialization.some(init => init.mock.calls.length === 1)).toBe(true);
+    expect(rehydrationError).toHaveBeenCalledTimes(1);
+    expect(sdk.status).toBe(CONNECTOR_STATUS.READY);
+    expect(localStorage.getItem('cosmos-kit@2:core//current-wallet')).toBeNull();
+    expect(wallet.message).toContain('expired');
+  });
+
   test.each([false, true])(
     'adapter logout respects the real SDK mode (connectOnly=%s)',
     async connectOnly => {
@@ -122,7 +181,8 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       const adapter = new Web3AuthClient(
         { device: 'mobile' },
         { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
-        () => undefined
+        () => undefined,
+        new SessionCoordinator()
       );
       const logout = adapter.disconnect();
       await sdk.connectedEvent.promise;

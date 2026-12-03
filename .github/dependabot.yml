@@ -28,8 +28,8 @@ updates:
         patterns: ['@skip-go/client', '@skip-go/widget']
     # next 16 is a deliberate hold: it fails the build and needs its own migration.
     ignore:
-      # Web3Auth pins and the versioned Cosmos Kit patches must be upgraded and
-      # validated together by hand; a group cannot update the patches themselves.
+      # Upgrade Web3Auth, the pinned signing worker, and the core restore hook
+      # together; validate the application's lifecycle contract on each upgrade.
       - dependency-name: '@web3auth/*'
       - dependency-name: '@cosmos-kit/web3auth'
       - dependency-name: '@cosmos-kit/core'
