@@ -15,6 +15,7 @@ import { WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY } from './sdk';
 import {
   LoginCancelledError,
   type LoginRequest,
+  type PopupPrompt,
   type Web3AuthClientOptions,
   asError,
   loginRequest,
@@ -34,18 +35,19 @@ export class Web3AuthChainWallet extends ChainWalletBase {
 
   // Core's connect is also called by useChain mount effects and sync events.
   // Only this separate UI entry point can carry permission to start OAuth.
-  async connectFromUser(hint?: string): Promise<void> {
+  async connectFromUser(hint?: string, prompt?: PopupPrompt): Promise<void> {
     if (!(this.mainWallet instanceof Web3AuthWallet))
       throw new Error('Login wallet is unavailable.');
     const request = loginRequest(this.mainWallet.walletInfo.options.loginProvider, hint);
-    return this.#connect({ kind: 'login', request }, true);
+    return this.#connect({ kind: 'login', request, prompt }, true);
   }
   override connect = (sync?: boolean): Promise<void> => this.#connect({ kind: 'restore' }, sync);
 
   async #connect(
-    intent: { kind: 'restore' } | { kind: 'login'; request: LoginRequest },
+    intent: { kind: 'restore' } | { kind: 'login'; request: LoginRequest; prompt?: PopupPrompt },
     sync = false
   ): Promise<void> {
+    if (intent.kind === 'restore' && !this.client && !this.env) return;
     const attempt = new Attempt();
     this.#connections.add(attempt);
     try {
@@ -56,7 +58,8 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       if (!this.client) await this.initClient();
       attempt.check();
       if (!(this.client instanceof Web3AuthClient)) throw new Error('Login client is unavailable.');
-      if (intent.kind === 'login') await this.client.login(intent.request);
+      this.setState(State.Pending);
+      if (intent.kind === 'login') await this.client.login(intent.request, intent.prompt);
       else if ((await this.client.restore()).kind === 'absent') {
         this.reset();
         this.#clearSavedSelection();
@@ -196,7 +199,11 @@ export class Web3AuthWallet extends MainWalletBase {
         chainId => this.getChainWalletList(false).find(wallet => wallet.chainId === chainId)?.chain,
         this.#coordinator,
         () => {
-          for (const wallet of this.getChainWalletList(false)) wallet.offlineSigner = undefined;
+          for (const wallet of this.getChainWalletList(false)) {
+            wallet.offlineSigner = undefined;
+            if (wallet.isWalletConnected) wallet.reset();
+          }
+          if (this.isWalletConnected) this.reset();
         }
       )
     );

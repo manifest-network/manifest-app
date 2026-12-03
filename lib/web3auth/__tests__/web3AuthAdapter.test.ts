@@ -21,6 +21,7 @@ import { Attempt, SessionCoordinator } from '@/lib/web3auth/operation';
 import {
   WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY,
   loginBrowserSession,
+  logoutBrowserSession,
   logoutKey,
   restoreBrowserSession,
 } from '@/lib/web3auth/sdk';
@@ -63,7 +64,9 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       clientId: 'test',
       web3AuthNetwork: WEB3AUTH_NETWORK.SAPPHIRE_DEVNET,
     };
-    getConnector = jest.fn(() => null);
+    getConnector = jest.fn(
+      (): { authInstance: { sessionId: string; logout?: () => Promise<void> } } | null => null
+    );
     connected = false;
     status: string = CONNECTOR_STATUS.READY;
     connection: Connection | null = null;
@@ -217,6 +220,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       name: 'Test User',
     };
     jest.clearAllMocks();
+    client.getConnector.mockReset().mockReturnValue(null);
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     localStorage.removeItem(currentWalletKey);
     localStorage.removeItem(logoutKey(options));
@@ -258,6 +262,177 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     await wallet.initClient();
     return { wallet, chain, adapter: wallet.client as Web3AuthClient };
   };
+
+  test.each(['google', 'email_passwordless', 'sms_passwordless'] as const)(
+    'clears detached Auth sessions before a new %s login',
+    async provider => {
+      const auth = {
+        sessionId: 'old-session',
+        logout: jest.fn(async () => {
+          auth.sessionId = '';
+        }),
+      };
+      client.getConnector.mockReturnValue({ authInstance: auth });
+      const request = loginRequest(
+        provider,
+        provider === 'sms_passwordless' ? '+15550002222' : 'new@example.com'
+      );
+      localStorage.setItem(logoutKey(options), 'true');
+      await loginBrowserSession(
+        false,
+        { ...options, loginProvider: provider },
+        request,
+        new Attempt()
+      );
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(client.logout).not.toHaveBeenCalled();
+      expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(
+        client.connectTo.mock.invocationCallOrder[0]
+      );
+      expect(client.connectTo).toHaveBeenCalledWith(WALLET_CONNECTORS.AUTH, {
+        authConnection: provider,
+        loginHint: request.kind === 'passwordless' ? request.hint : undefined,
+      });
+      expect(localStorage.getItem(logoutKey(options))).toBeNull();
+    }
+  );
+
+  test('a disconnected connector with an Auth session is retryable, not absent', async () => {
+    const auth = { sessionId: 'old-session', logout: jest.fn() };
+    client.getConnector.mockReturnValue({ authInstance: auth });
+    const wallet = makeWallet();
+    localStorage.setItem(currentWalletKey, wallet.walletName);
+    await wallet.initClient();
+    expect(await wallet.restore()).toBe(false);
+    expect(wallet.message).toContain('Unable to restore');
+    expect(localStorage.getItem(currentWalletKey)).toBe(wallet.walletName);
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(client.connectTo).not.toHaveBeenCalled();
+  });
+
+  test.each(['rejects', 'retains-session'] as const)(
+    'detached Auth cleanup that %s cannot start OAuth or report logout success',
+    async failure => {
+      const auth = {
+        sessionId: 'old-session',
+        logout: jest.fn(async () => {
+          if (failure === 'rejects') throw new Error('Offline');
+        }),
+      };
+      client.getConnector.mockReturnValue({ authInstance: auth });
+      localStorage.setItem(logoutKey(options), 'true');
+      await expect(
+        loginBrowserSession(false, options, loginRequest('google'), new Attempt())
+      ).rejects.toThrow();
+      await expect(logoutBrowserSession(false, options, new Attempt())).rejects.toThrow();
+      expect(client.connectTo).not.toHaveBeenCalled();
+      expect(localStorage.getItem(logoutKey(options))).toBe('true');
+    }
+  );
+
+  test('a passive mount before environment setup does not mark a wallet as missing', async () => {
+    const wallet = makeWallet();
+    wallet.setEnv(undefined);
+    wallet.setChains([
+      {
+        name: defaultChain.chain_name,
+        chain: defaultChain,
+        assetList: { chain_name: defaultChain.chain_name, assets: [] },
+      },
+    ]);
+    const chain = wallet.getChainWallet(defaultChain.chain_name)!;
+    localStorage.setItem(currentWalletKey, wallet.walletName);
+    await chain.connect(true);
+    expect(chain.isWalletNotExist).toBe(false);
+    expect(wallet.message).toBeUndefined();
+    expect(localStorage.getItem(currentWalletKey)).toBe(wallet.walletName);
+    wallet.setEnv({ device: 'desktop' });
+    await wallet.initClient();
+    const init = Promise.withResolvers<void>();
+    client.init.mockImplementationOnce(() => init.promise);
+    const restoring = chain.connect(true);
+    await flush();
+    expect(chain.isWalletConnecting).toBe(true);
+    init.resolve();
+    await restoring;
+  });
+
+  test('switching owners clears the prior account and signer on every active chain', async () => {
+    mockWorkerHandshake();
+    const coordinator = new SessionCoordinator();
+    const google = makeWallet('google', coordinator);
+    const twitter = makeWallet('twitter', coordinator);
+    const chains = [
+      defaultChain,
+      { ...defaultChain, chain_name: 'second-chain', chain_id: 'second-1' },
+    ];
+    for (const wallet of [google, twitter]) {
+      wallet.setChains(
+        chains.map(chain => ({
+          name: chain.chain_name,
+          chain,
+          assetList: { chain_name: chain.chain_name, assets: [] },
+        }))
+      );
+      for (const chain of wallet.getChainWalletList(false)) chain.activate();
+      await wallet.initClient();
+    }
+    const first = google.getChainWallet(chains[0].chain_name)! as Web3AuthChainWallet;
+    const second = google.getChainWallet(chains[1].chain_name)!;
+    await first.connectFromUser();
+    await second.connect();
+    await second.initOfflineSigner();
+    const signer = second.offlineSigner!;
+    expect(second.address).toBe('test-address');
+    const next = twitter.getChainWallet(chains[0].chain_name)! as Web3AuthChainWallet;
+    await next.connectFromUser();
+    for (const chain of google.getChainWalletList(false)) {
+      expect(chain.isWalletDisconnected).toBe(true);
+      expect(chain.address).toBeUndefined();
+      expect(chain.offlineSigner).toBeUndefined();
+    }
+    await expect(signer.getAccounts()).rejects.toThrow('disconnected');
+    expect(next.isWalletConnected).toBe(true);
+  });
+
+  test('a delayed popup preparation waits for a fresh click and cancellation revokes it', async () => {
+    const coordinator = new SessionCoordinator();
+    const adapter = new Web3AuthClient(
+      { device: 'desktop' },
+      options,
+      () => undefined,
+      coordinator
+    );
+    const init = Promise.withResolvers<void>();
+    client.init.mockImplementationOnce(() => init.promise);
+    let resume!: () => void;
+    const dismiss = jest.fn();
+    const prompt = jest.fn((continuation: () => void) => {
+      resume = continuation;
+      return dismiss;
+    });
+    const login = adapter.login(loginRequest('google'), prompt).catch(error => error);
+    await flush();
+    expect(prompt).not.toHaveBeenCalled();
+    init.resolve();
+    await flush();
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(client.connectTo).not.toHaveBeenCalled();
+    await adapter.disconnect();
+    expect((await login).message).toBe('Login cancelled.');
+    resume();
+    expect(client.connectTo).not.toHaveBeenCalled();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    mockWorkerHandshake();
+    const next = new Web3AuthClient(
+      { device: 'desktop' },
+      { ...options, loginProvider: 'twitter' },
+      () => undefined,
+      coordinator
+    );
+    await next.login(loginRequest('twitter'));
+    expect(next.ready).toBe(true);
+  });
 
   test('a mobile login after disconnect restores its new redirect callback', async () => {
     localStorage.setItem(logoutKey(options), 'true');

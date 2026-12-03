@@ -15,13 +15,14 @@ import {
   LoginCancelledError,
   type LoginRequest,
   type LogoutResult,
+  type PopupPrompt,
   type RestoreResult,
   type Web3AuthClientOptions,
   asError,
   sameLogin,
 } from './types';
 
-type Intent = { kind: 'restore' } | { kind: 'login'; request: LoginRequest };
+type Intent = { kind: 'restore' } | { kind: 'login'; request: LoginRequest; prompt?: PopupPrompt };
 type ClientState =
   | { kind: 'idle' }
   | { kind: 'preparing'; intent: Intent; attempt: Attempt; task: Promise<RestoreResult> }
@@ -57,10 +58,10 @@ export class Web3AuthClient implements WalletClient {
   restore(): Promise<RestoreResult> {
     return this.#prepare({ kind: 'restore' });
   }
-  async login(request: LoginRequest): Promise<void> {
+  async login(request: LoginRequest, prompt?: PopupPrompt): Promise<void> {
     if (request.provider !== this.#options.loginProvider)
       throw new Error('The login request belongs to a different wallet.');
-    await this.#prepare({ kind: 'login', request });
+    await this.#prepare({ kind: 'login', request, prompt });
   }
 
   async #prepare(intent: Intent): Promise<RestoreResult> {
@@ -101,7 +102,8 @@ export class Web3AuthClient implements WalletClient {
                   this.env.device === 'mobile',
                   this.#options,
                   intent.request,
-                  attempt
+                  attempt,
+                  intent.prompt
                 ),
               };
         attempt.check();

@@ -111,24 +111,29 @@ describe('TailwindModal', () => {
           React.createElement('button', { onClick: () => onWalletClicked('SMS') }, 'SMS'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Connected: ({ onClose, disconnect }: any) =>
+      Connected: ({ onClose, onReturn, disconnect }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'connected' },
           React.createElement('button', { onClick: disconnect }, 'Disconnect'),
+          React.createElement('button', { onClick: onReturn }, 'Back'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Connecting: ({ onClose }: any) =>
+      Connecting: ({ onClose, onReturn, onContinue, name }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'connecting' },
+          name,
+          React.createElement('button', { onClick: onReturn }, 'Back'),
+          onContinue && React.createElement('button', { onClick: onContinue }, 'Continue'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Error: ({ onClose, onReconnect }: any) =>
+      Error: ({ onClose, onReturn, onReconnect }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'error' },
           React.createElement('button', { onClick: onReconnect }, 'Reconnect'),
+          React.createElement('button', { onClick: onReturn }, 'Back'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
       NotExist: ({ onClose, onInstall }: any) =>
@@ -202,6 +207,65 @@ describe('TailwindModal', () => {
     expect(mockWalletRepo.connect).not.toHaveBeenCalled();
     expect(timer.mock.calls.some(call => call[1] === 30000)).toBe(false);
     connected.resolve();
+  });
+
+  test.each(['Back', 'Close'])(
+    '%s cancels the selected login while the repository still points at the old account',
+    async action => {
+      const oldWallet = {
+        ...mockWallet,
+        walletStatus: WalletStatus.Connected,
+        disconnect: jest.fn(),
+      };
+      mockWalletRepo.current = oldWallet;
+      const connected = Promise.withResolvers<void>();
+      const open = jest.fn();
+      const target = {
+        ...mockWallet,
+        walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_twitter', prettyName: 'Twitter' },
+        client: Object.create(Web3AuthClient.prototype),
+        disconnect: jest.fn().mockResolvedValue(undefined),
+        connectFromUser: jest.fn((_hint: unknown, prompt: (resume: () => void) => () => void) => {
+          prompt(open);
+          return connected.promise;
+        }),
+      };
+      Object.setPrototypeOf(target, Web3AuthChainWallet.prototype);
+      mockWalletRepo.getWallet.mockReturnValue(target);
+      render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+      fireEvent.click(screen.getByText('Back'));
+      fireEvent.click(screen.getByText('Keplr'));
+      expect(screen.getByTestId('connecting').textContent).toContain('Twitter');
+      expect(screen.getByText('Continue')).toBeInTheDocument();
+      fireEvent.click(screen.getByText(action));
+      expect(target.disconnect).toHaveBeenCalledTimes(1);
+      expect(oldWallet.disconnect).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      await act(async () => {
+        connected.resolve();
+      });
+      if (action === 'Back') expect(screen.getByTestId('wallet-list')).toBeInTheDocument();
+      else expect(mockSetOpen).toHaveBeenCalledWith(false);
+    }
+  );
+
+  test('leaving a failed social login releases its display selection for an extension', async () => {
+    const target = {
+      ...mockWallet,
+      walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_google', prettyName: 'Google' },
+      walletStatus: WalletStatus.Error,
+      connectFromUser: jest.fn().mockResolvedValue(undefined),
+    };
+    Object.setPrototypeOf(target, Web3AuthChainWallet.prototype);
+    mockWalletRepo.getWallet.mockReturnValueOnce(target).mockReturnValue(mockWallet);
+    render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+    fireEvent.click(screen.getByText('Keplr'));
+    await waitFor(() => expect(screen.getByTestId('error')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Back'));
+    (globalThis.window as any).keplr = {};
+    fireEvent.click(screen.getByText('Keplr'));
+    await waitFor(() => expect(screen.getByTestId('connecting').textContent).toContain('Keplr'));
+    expect(mockWalletRepo.connect).toHaveBeenCalledWith('keplr-extension');
   });
 
   test('handles disconnect rejection before attempting a reset', async () => {
@@ -390,7 +454,7 @@ describe('TailwindModal', () => {
       // Test SMS submission
       fireEvent.click(screen.getByText('Submit SMS'));
 
-      expect(connectFromUser).toHaveBeenCalledWith('+1234567890');
+      expect(connectFromUser).toHaveBeenCalledWith('+1234567890', expect.any(Function));
       expect(smsWalletRepo.connect).not.toHaveBeenCalled();
     });
 

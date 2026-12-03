@@ -44,6 +44,10 @@ export type LogoutResult =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'remote-error'; readonly error: Error };
 
+// The UI presents this one-shot continuation and returns a way to dismiss it.
+// It never receives the SDK or authority to publish an authenticated session.
+export type PopupPrompt = (continueLogin: () => void) => () => void;
+
 export class LoginCancelledError extends Error {
   constructor() {
     super('Login cancelled.');

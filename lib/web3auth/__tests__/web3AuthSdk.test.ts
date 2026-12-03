@@ -16,8 +16,14 @@ import {
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
 import { Web3AuthClient } from '@/lib/web3auth/client';
-import { SessionCoordinator } from '@/lib/web3auth/operation';
-import { logoutKey } from '@/lib/web3auth/sdk';
+import { Attempt, SessionCoordinator } from '@/lib/web3auth/operation';
+import {
+  loginBrowserSession,
+  logoutBrowserSession,
+  logoutKey,
+  restoreBrowserSession,
+} from '@/lib/web3auth/sdk';
+import { loginRequest } from '@/lib/web3auth/types';
 import { Web3AuthWallet } from '@/lib/web3auth/wallet';
 import { clearAllMocks, mockModule } from '@/tests/mock';
 
@@ -25,7 +31,9 @@ import { clearAllMocks, mockModule } from '@/tests/mock';
 // Replace remote authentication and /v1/user with controlled session responses.
 class SessionSDK extends Web3AuthNoModal {
   readonly auth: AuthConnectorType;
-  readonly remoteLogout = jest.fn(async () => {});
+  readonly remoteLogout = jest.fn(async () => {
+    Object.assign(this.auth.authInstance!, { sessionId: '', privKey: '' });
+  });
   readonly connectedEvent = Promise.withResolvers<void>();
   readonly userResponse = Promise.withResolvers<[]>();
   connectionTask?: Promise<unknown>;
@@ -93,6 +101,14 @@ class SessionSDK extends Web3AuthNoModal {
     await this.auth.init({ chainId: '0x1', autoConnect: true, getAuthTokenInfo: false });
   }
 
+  async initDetachedSession() {
+    await this.setupCommonJRPCProvider();
+    this.connectors = [this.auth];
+    this.subscribeToConnectorEvents(this.auth);
+    this.status = CONNECTOR_STATUS.READY;
+    this.auth.status = CONNECTOR_STATUS.READY;
+  }
+
   override async init() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
@@ -123,6 +139,53 @@ afterEach(() => {
 });
 
 describe('installed Web3Auth v11 session lifecycle', () => {
+  test('a real disconnected connector retains Auth authority until Auth.logout clears it', async () => {
+    const sdk = new SessionSDK(true);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initDetachedSession());
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    const options = {
+      loginProvider: 'google' as const,
+      client: sdk.coreOptions,
+      promptSign: async () => true,
+    };
+    await expect(restoreBrowserSession(false, options, new Attempt())).rejects.toThrow(
+      'Unable to restore'
+    );
+    await expect(sdk.logout({ cleanup: true })).rejects.toThrow();
+    expect(sdk.auth.authInstance?.sessionId).toBe('test-session');
+    await logoutBrowserSession(false, options, new Attempt());
+    expect(sdk.remoteLogout).toHaveBeenCalledTimes(1);
+    expect(sdk.auth.authInstance?.sessionId).toBe('');
+    expect(await restoreBrowserSession(false, options, new Attempt())).toEqual({ kind: 'absent' });
+  });
+
+  test('a real connector reaches OAuth after the adapter clears a detached Auth session', async () => {
+    const sdk = new SessionSDK(true);
+    sdk.userResponse.resolve([]);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initDetachedSession());
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    // Intercept only the remote OAuth boundary; use real connectTo/connector
+    // routing to prove it does not reuse the old private key/session.
+    const oauth = spyOn(
+      sdk.auth as unknown as { connectWithSocialLogin: () => Promise<void> },
+      'connectWithSocialLogin'
+    ).mockImplementation(async () => {
+      Object.assign(sdk.auth.authInstance!, {
+        sessionId: 'fresh-session',
+        privKey: '02'.repeat(32),
+      });
+    });
+    const session = await loginBrowserSession(
+      false,
+      { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+      loginRequest('google'),
+      new Attempt()
+    );
+    expect(session.userInfo.authConnection).toBe('google');
+    expect(sdk.auth.authInstance?.sessionId).toBe('fresh-session');
+    expect(sdk.remoteLogout).toHaveBeenCalledTimes(1);
+    expect(oauth).toHaveBeenCalledTimes(1);
+  });
   test('reproduces CONNECTED on the SDK while its auth connector is still AUTHORIZING', async () => {
     const sdk = new SessionSDK();
     await sdk.init();
@@ -193,6 +256,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
         sdk.userResponse.resolve([]);
       }
       await logout;
+      expect(adapter.logoutResult.kind).toBe('disconnected');
       expect(sdk.remoteLogout).toHaveBeenCalledTimes(1);
       expect(sdk.auth.status).toBe(CONNECTOR_STATUS.NOT_READY);
       expect(sdk.auth.authInstance).toBeNull();

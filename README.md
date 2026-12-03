@@ -38,7 +38,7 @@ The lifecycle contract is explicit:
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Restore        | Never opens OAuth. Returns `restored` or `absent`; network failures are errors, not absence. Only confirmed absence clears the saved wallet.                                                                                      |
 | Login          | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                          |
-| Cancel         | Immediately invalidates local signing. A pending SDK operation keeps the shared session occupied until it settles; late success is logged out and cannot publish a worker.                                                        |
+| Cancel         | Immediately invalidates local signing. An open popup keeps ownership until the SDK settles; late success is logged out. A pending redirect reloads the document to discard the abandoned SDK.                                     |
 | Disconnect     | Always destroys local signing before remote I/O. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session.                                                                   |
 | Change account | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP. |
 
@@ -54,10 +54,17 @@ cannot close every provider's window; close that window before starting another 
 The client is available before restoration starts. Concurrent clicks share preparation; an
 explicit click can retry a failed silent restore. Logout is idempotent across chain callers,
 and new login requests wait for any ongoing restore or logout. Session disposal clears every
-chain wallet's cached signer, including when remote logout fails or an email/SMS hint changes.
+chain wallet's cached signer and connected account, including when remote logout fails or an email/SMS hint changes.
+The modal binds cancellation and display to the selected login attempt, even while the previous
+account is still signing out. If preparation consumes browser user activation, a one-shot
+Continue button opens the popup directly from a fresh click; cancelling revokes that continuation.
+An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration keeps that
+failure retryable, while login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
 Both `sessionId` and `nonce`/`loginParams` callbacks are consumed by the SDK. A transient return-path failure retains the redirect marker
-for reload/retry; Back without a callback or session clears it quietly.
+for reload/retry; Back without a callback or session clears it quietly. Returning to an unresolved
+redirect through the back/forward cache reloads the document, preventing an abandoned SDK from
+sharing session ownership with a new login.
 
 Run `bun run typecheck:web3auth` for the isolated strict type check and compile-time contract
 regressions, plus `bun test lib/web3auth/__tests__` for lifecycle
