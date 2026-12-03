@@ -144,7 +144,6 @@
   ],
   "patchedDependencies": {
     "@cosmos-kit/core@2.18.1": "patches/@cosmos-kit%2Fcore@2.18.1.patch",
-    "@cosmos-kit/web3auth@2.18.1": "patches/@cosmos-kit%2Fweb3auth@2.18.1.patch",
-    "@web3auth/ws-embed@6.1.0": "patches/@web3auth%2Fws-embed@6.1.0.patch"
+    "@cosmos-kit/web3auth@2.18.1": "patches/@cosmos-kit%2Fweb3auth@2.18.1.patch"
   }
 }

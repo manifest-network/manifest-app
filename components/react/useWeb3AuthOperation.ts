@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
-import { type LoginPhase, asError, logoutFailureMessage } from '@/lib/web3auth/types';
+import {
+  type LoginPhase,
+  type PopupPromptReason,
+  asError,
+  logoutFailureMessage,
+} from '@/lib/web3auth/types';
 
-type LoginStage = { kind: LoginPhase } | { kind: 'continue'; resume: () => void };
+type LoginStage =
+  { kind: LoginPhase } | { kind: 'continue'; resume: () => void; reason: PopupPromptReason };
 type Operation = { kind: 'login' | 'logout'; wallet: Web3AuthChainWallet };
 export type Web3AuthOperationView =
   | { kind: 'idle' }
@@ -41,8 +47,8 @@ export function useWeb3AuthOperation() {
       void wallet
         .connectFromUser(hint, {
           onPhase: kind => stage({ kind }),
-          prompt: resume => {
-            stage({ kind: 'continue', resume });
+          prompt: (resume, reason) => {
+            stage({ kind: 'continue', resume, reason });
             return () => stage({ kind: 'preparing' });
           },
         })

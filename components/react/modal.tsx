@@ -496,12 +496,16 @@ export const TailwindModal: React.FC<
               operation.kind === 'login'
                 ? {
                     preparing: 'Preparing sign-in…',
-                    continue: 'Your login is ready. Continue to open the sign-in window.',
+                    continue:
+                      operation.stage.kind === 'continue' &&
+                      operation.stage.reason === 'popup-blocked'
+                        ? 'Your browser blocked the sign-in window. Allow popups for this site, then select Continue.'
+                        : 'Your login is ready. Continue to open the sign-in window.',
                     interactive:
                       'Complete sign-in in the login window. You can cancel to return to the wallet list.',
                     finishing: 'Preparing your wallet. Cancelling will sign you out…',
                   }[operation.stage.kind]
-                : 'Restoring your saved session…';
+                : 'Restoring your saved session… Close keeps restoring. Back cancels and signs you out.';
           } else {
             subtitle = `Open the ${
               currentWalletData!?.prettyName

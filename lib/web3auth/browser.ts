@@ -1,33 +1,39 @@
 import { Attempt } from './operation';
-import { type PopupPrompt, asError } from './types';
+import { type PopupPrompt, type PopupPromptReason, asError } from './types';
 
-export function openWithUserActivation<T>(
+export async function openWithUserActivation<T>(
   open: () => Promise<T>,
   attempt: Attempt,
   prompt?: PopupPrompt
 ): Promise<T> {
   attempt.check();
-  if (navigator.userActivation?.isActive) {
-    return open().catch(error => {
-      // Activation is necessary, but not a promise that every browser permits
-      // this popup. Retry only an explicit popup-blocked failure, on a new click.
-      if (!prompt || !/popup.*block|block.*popup/i.test(asError(error).message)) throw error;
-      return promptForClick(open, attempt, prompt);
-    });
+  let needsClick = !navigator.userActivation?.isActive && !!prompt;
+  let reason: PopupPromptReason = 'ready';
+  for (;;) {
+    try {
+      if (needsClick && prompt) return await promptForClick(open, attempt, prompt, reason);
+      // Non-browser callers may not expose the activation API. Browser UI callers
+      // always supply a prompt, including browsers without that API.
+      if (navigator.userActivation && !navigator.userActivation.isActive)
+        throw new Error('Select Continue to open the login window.');
+      return await open();
+    } catch (error) {
+      if (!/popup.*block|block.*popup/i.test(asError(error).message)) throw error;
+      attempt.check();
+      if (!prompt) throw new Error('Allow popups for this site and try signing in again.');
+      // Every blocked popup gets another one-shot click, including a blocked
+      // Continue. Never retry OAuth automatically or expose SDK developer text.
+      needsClick = true;
+      reason = 'popup-blocked';
+    }
   }
-  if (!prompt) {
-    // Non-browser callers may not expose the activation API. Browser UI callers
-    // always supply a prompt, including browsers without that API.
-    if (!navigator.userActivation) return open();
-    return Promise.reject(new Error('Select Continue to open the login window.'));
-  }
-  return promptForClick(open, attempt, prompt);
 }
 
 function promptForClick<T>(
   open: () => Promise<T>,
   attempt: Attempt,
-  prompt: PopupPrompt
+  prompt: PopupPrompt,
+  reason: PopupPromptReason
 ): Promise<T> {
   attempt.check();
   return new Promise<T>((resolve, reject) => {
@@ -55,7 +61,7 @@ function promptForClick<T>(
         } catch (error) {
           reject(error);
         }
-      });
+      }, reason);
       if (!waiting) dismiss();
     } catch (error) {
       finishWaiting();

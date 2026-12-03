@@ -29,8 +29,7 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 Social login uses Web3Auth Modal v11 through the application-owned TypeScript adapter in
 `lib/web3auth/`. `@cosmos-kit/web3auth` supplies its signing worker, encrypted worker
 transport, and Cosmos signer. Bun patches add the Cosmos Kit core `restore()` hook,
-replace timestamp signer request IDs with a counter shared across chains, and revoke
-wallet-services iframe initialization when cleanup occurs during metadata loading. The adapter keeps Cosmos Kit mount and sync connections silent;
+and replace timestamp signer request IDs with a counter shared across chains. No Web3Auth package is patched. The adapter keeps Cosmos Kit mount and sync connections silent;
 only the modal calls `connectFromUser()`, which supplies a typed login request.
 
 The lifecycle contract is explicit:
@@ -39,7 +38,7 @@ The lifecycle contract is explicit:
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Restore         | Never opens OAuth. Returns `restored` or `absent`; surfaced initialization/transport failures remain errors. An upstream refresh failure can clear the Auth session (see below).                                                             |
 | Login           | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                                     |
-| Dismiss restore | Hides progress only; the saved-session restore continues. Back explicitly cancels it.                                                                                                                                                        |
+| Dismiss restore | Hides progress only; the saved-session restore continues. Back explicitly cancels it and signs out; the view explains this.                                                                                                                  |
 | Cancel          | Immediately invalidates local signing. An open popup keeps ownership until the SDK settles; late success is logged out. A pending redirect reloads the document to discard the abandoned SDK.                                                |
 | Disconnect      | Clears local selection, pending publication, and signing before remote I/O; remote completion cannot reset a newer selection. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session. |
 | Change account  | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP.            |
@@ -60,12 +59,13 @@ explicit click can retry a failed silent restore. Logout is idempotent across ch
 and new login requests wait for preparation, signing setup, or remote cleanup. An open interactive login rejects another method immediately. Session disposal clears every
 chain wallet's cached signer and connected account, including when remote logout fails or an email/SMS hint changes.
 The modal uses a discriminated union for preparation, Continue, interaction, wallet setup, and sign-out. Every asynchronous UI completion must still own its operation; an old logout cannot close or replace a new login. Web3Auth logout does not remount `ChainProvider`. If preparation consumes browser user activation, a one-shot
-Continue button opens the popup directly from a fresh click; cancelling revokes that continuation. An explicit popup-blocked failure also offers Continue using the same SDK instance. Auth connector readiness is checked separately from SDK readiness, and a login must synchronously acknowledge startup with the pinned SDK’s `CONNECTING` event before it can own interaction.
+Continue button opens the popup directly from a fresh click; cancelling revokes that continuation. Every explicit popup-blocked failure offers a fresh Continue using the same SDK instance, with guidance to allow popups. Auth connector readiness is checked separately from SDK readiness, and a login must synchronously acknowledge startup with the pinned SDK’s `CONNECTING` event before it can own interaction.
 An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration reports that the user must sign in again; SDK cached-connector clearing means reload alone need not rehydrate it. Login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
 
-Remote session clearing has a 75-second observation deadline (longer than the SDK HTTP
-timeout of 60 seconds) in both login and logout. The SDK cannot abort
+Remote session clearing has a 75-second observation deadline in both login and logout.
+This accommodates one 60-second HTTP timeout, not the whole SDK logout: an in-flight token
+refresh can add another request, and wallet-services logout has no deadline. The SDK cannot abort
 logout and can clear shared storage after its network request returns, so a timeout carries its
 outstanding promise into the coordinator's `draining` state. Queued and subsequent logins fail
 with a wait/reload message instead of hanging or racing that mutation. Once it settles, login
@@ -75,13 +75,18 @@ the same SDK scope; it never initializes another SDK just to discover what was c
 
 A 60-second initialization deadline stops observation, not the SDK. The scope keeps Auth
 alive to save a consumed redirect callback, and the coordinator retains ownership until
-initialization settles. A late result cannot publish a signer. Cancellation and an explicit
+initialization settles. This applies even without a redirect callback: the SDK exposes no
+reliable cancellation boundary. Retries during cancellation show a distinct wait/reload error,
+never a quiet cancellation. A late result cannot publish a signer. Cancellation and an explicit
 sign-out retain their intent to clear that result before releasing ownership. A permanently stalled operation requires a reload.
 
 SDK resources belong to an explicit scope, released after worker handoff, absence, settled
 initialization failure/cancellation, and logout. Cleanup retains connector references until iframe teardown;
-late connector initialization triggers cleanup again. The pinned wallet-services patch revokes
-pending metadata and message continuations so cleanup cannot be undone by a late iframe append. Auth initialization is observed separately
+late connector initialization triggers cleanup again. One upstream exception remains: WsEmbed
+can append a hidden wallet-services iframe after cleanup if favicon metadata was still loading.
+We accept that resource leak until reload rather than patch this transitive dependency or
+rely on its private initialization promise. Offline, the iframe may never signal readiness.
+Cleanup therefore does not guarantee release of every iframe. Auth initialization is observed separately
 from SDK READY, which another connector can emit early. Private-key reads and worker handshakes
 race local cancellation; a late response cannot grant signing authority. Both wallet controls
 open the modal during restoration so the user can cancel or choose another wallet.
@@ -98,9 +103,10 @@ tests. CI runs both. Real `ChainProvider`, `useChain`, repository, and modal tes
 Upstream limitation: Auth v11 clears its session when token refresh fails, including some network failures. Once it has removed that session, the adapter cannot distinguish the cause from expiry and may report absence. Failures that the SDK surfaces without removing its session remain visible and preserve the saved selection.
 
 Dependabot holds version updates for Web3Auth and its Cosmos Kit dependency family; update
-the pins and all three patches together, then validate lifecycle and browser flows. The
-`update-types` holds leave security update proposals enabled
-([GitHub configuration reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-ignore)).
+the pins and both Cosmos Kit patches together, then validate lifecycle and browser flows.
+Whether the `update-types` ignore rules still permit security update PRs has not been verified.
+Monitor Dependabot security alerts and review security fixes manually; do not rely on automated
+PRs for these held packages.
 
 The coordinator serializes operations within one tab. Simultaneous authentication changes in
 multiple tabs still share SDK storage and require separate browser validation.

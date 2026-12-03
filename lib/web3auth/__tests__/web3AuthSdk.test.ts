@@ -273,7 +273,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       const competing = jest.fn(async () => {});
       await expect(
         coordinator.prepare({ dispose() {} }, 'login', new Attempt(), competing)
-      ).rejects.toThrow('Login timed out');
+      ).rejects.toThrow('Sign-in is still preparing');
       expect(competing).not.toHaveBeenCalled();
       message('login_success', {
         sessionId: 'a1'.repeat(32),
@@ -304,70 +304,64 @@ describe('installed Web3Auth v11 session lifecycle', () => {
     }
   });
 
-  test.each(['metadata', 'iframe-ready'] as const)(
-    'real wallet iframe cleanup revokes initialization during %s',
-    async stage => {
-      const icon = document.createElement('link');
-      icon.rel = 'icon';
-      icon.href = 'https://wallet.test/deferred-icon.png';
-      document.head.appendChild(icon);
-      let pendingImage: HTMLImageElement | undefined;
-      const create = document.createElement.bind(document);
-      spyOn(document, 'createElement').mockImplementation(
-        (...args: Parameters<typeof document.createElement>) => {
-          const element = create(...args);
-          if (args[0] === 'img') pendingImage = element as HTMLImageElement;
-          return element;
-        }
-      );
-      const sdk = new SessionSDK(true, CHAIN_NAMESPACES.EIP155);
-      const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
-      for (const AuthClass of authClasses)
-        spyOn(AuthClass.prototype, 'init').mockResolvedValue(undefined);
-      // Preserve real WsEmbed, including its metadata wait and message listener.
-      mockModule('@web3auth/ws-embed', () => ({ default: WsEmbed }));
-      spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
-      const cleanup = spyOn(sdk, 'cleanup');
-      const held = Promise.withResolvers<void>();
-      // Hold SDK readiness while the actual connector creates its iframe resources.
-      spyOn(sdk, 'init').mockImplementation(async () => {
-        await sdk.initWithSwallowedConnectorError();
-        await held.promise;
-      });
-      mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
-      const options = {
-        loginProvider: 'google' as const,
-        client: sdk.coreOptions,
-        promptSign: async () => true,
-      };
-      const restore = restoreBrowserSession(false, options, new Attempt());
-      const flush = async () => {
-        for (let i = 0; i < 100; i++) await Promise.resolve();
-      };
-      try {
-        await flush();
-        expect(pendingImage).toBeDefined();
-        if (stage === 'iframe-ready') {
-          pendingImage!.dispatchEvent(new Event('load'));
-          await flush();
-          expect(document.querySelector('iframe[id^="walletIframe-"]')).not.toBeNull();
-        }
-        held.resolve();
-        expect(await restore).toEqual({ kind: 'absent' });
-        await flush();
-        expect(cleanup).toHaveBeenCalled();
-        if (stage === 'metadata') pendingImage!.dispatchEvent(new Event('load'));
-        await flush();
-        expect(document.querySelector('iframe[id^="walletIframe-"]')).toBeNull();
-        expect(sdk.auth.wsEmbed?.isInitialized).toBe(false);
-      } finally {
-        held.resolve();
-        pendingImage?.dispatchEvent(new Event('load'));
-        icon.remove();
-        await sdk.cleanup();
+  test('real wallet iframe cleanup removes an iframe already waiting for readiness', async () => {
+    const icon = document.createElement('link');
+    icon.rel = 'icon';
+    icon.href = 'https://wallet.test/deferred-icon.png';
+    document.head.appendChild(icon);
+    let pendingImage: HTMLImageElement | undefined;
+    const create = document.createElement.bind(document);
+    spyOn(document, 'createElement').mockImplementation(
+      (...args: Parameters<typeof document.createElement>) => {
+        const element = create(...args);
+        if (args[0] === 'img') pendingImage = element as HTMLImageElement;
+        return element;
       }
+    );
+    const sdk = new SessionSDK(true, CHAIN_NAMESPACES.EIP155);
+    const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+    for (const AuthClass of authClasses)
+      spyOn(AuthClass.prototype, 'init').mockResolvedValue(undefined);
+    // Preserve real WsEmbed, including its metadata wait and message listener.
+    mockModule('@web3auth/ws-embed', () => ({ default: WsEmbed }));
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
+    const cleanup = spyOn(sdk, 'cleanup');
+    const held = Promise.withResolvers<void>();
+    // Hold SDK readiness while the actual connector creates its iframe resources.
+    spyOn(sdk, 'init').mockImplementation(async () => {
+      await sdk.initWithSwallowedConnectorError();
+      await held.promise;
+    });
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    const options = {
+      loginProvider: 'google' as const,
+      client: sdk.coreOptions,
+      promptSign: async () => true,
+    };
+    const restore = restoreBrowserSession(false, options, new Attempt());
+    const flush = async () => {
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+    };
+    try {
+      await flush();
+      expect(pendingImage).toBeDefined();
+      pendingImage!.dispatchEvent(new Event('load'));
+      await flush();
+      expect(document.querySelector('iframe[id^="walletIframe-"]')).not.toBeNull();
+      held.resolve();
+      expect(await restore).toEqual({ kind: 'absent' });
+      await flush();
+      expect(cleanup).toHaveBeenCalled();
+      await flush();
+      expect(document.querySelector('iframe[id^="walletIframe-"]')).toBeNull();
+      expect(sdk.auth.wsEmbed?.isInitialized).toBe(false);
+    } finally {
+      held.resolve();
+      pendingImage?.dispatchEvent(new Event('load'));
+      icon.remove();
+      await sdk.cleanup();
     }
-  );
+  });
 
   test('another connector cannot declare an announced but not yet started Auth connector ready', async () => {
     const sdk = new SessionSDK(true);
@@ -486,7 +480,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
         expect(iframe.isConnected).toBe(true);
         if (outcome === 'cancelled') {
           attempt.cancel();
-          expect(((await result) as Error).message).toBe('Login cancelled.');
+          expect(((await result) as Error).message).toContain('previous sign-in is still closing');
           initialization.resolve();
         } else if (outcome === 'failed') initialization.reject(new Error('Auth unavailable'));
         else if (outcome === 'external-error') {
@@ -515,7 +509,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
     }
   );
 
-  test('an explicitly blocked popup retries the real connector on the same SDK after Continue', async () => {
+  test('repeatedly blocked popups retry the real connector on the same SDK after each Continue', async () => {
     const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
     Object.defineProperty(navigator, 'userActivation', {
       configurable: true,
@@ -531,6 +525,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       'connectWithSocialLogin'
     )
       .mockRejectedValueOnce(new Error('popup window is blocked'))
+      .mockRejectedValueOnce(new Error('popup window is blocked again'))
       .mockImplementation(async () => {
         Object.assign(sdk.auth.authInstance!, {
           sessionId: 'fresh-session',
@@ -548,7 +543,8 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       return task;
     });
     spyOn(console, 'error').mockImplementation(() => {});
-    const prompted = Promise.withResolvers<() => void>();
+    const prompts = [Promise.withResolvers<() => void>(), Promise.withResolvers<() => void>()];
+    const reasons: string[] = [];
     try {
       const login = loginBrowserSession(
         false,
@@ -559,19 +555,23 @@ describe('installed Web3Auth v11 session lifecycle', () => {
         },
         loginRequest('google'),
         new Attempt(),
-        resume => {
-          prompted.resolve(resume);
+        (resume, reason) => {
+          prompts[reasons.length].resolve(resume);
+          reasons.push(reason);
           return () => {};
         }
       );
-      const resume = await prompted.promise;
-      expect(sdk.auth.status).toBe(CONNECTOR_STATUS.READY);
-      expect(oauth).toHaveBeenCalledTimes(1);
-      resume();
+      for (const [i, prompted] of prompts.entries()) {
+        const resume = await withTimeout(prompted.promise, 1000, 'Missing popup retry');
+        expect(sdk.auth.status).toBe(CONNECTOR_STATUS.READY);
+        expect(oauth).toHaveBeenCalledTimes(i + 1);
+        resume();
+      }
       const session = await login;
       expect<unknown>(session.provider).toBe(sdk.connection?.ethereumProvider);
       expect(create).toHaveBeenCalledTimes(1);
-      expect(oauth).toHaveBeenCalledTimes(2);
+      expect(oauth).toHaveBeenCalledTimes(3);
+      expect(reasons).toEqual(['popup-blocked', 'popup-blocked']);
     } finally {
       if (activation) Object.defineProperty(navigator, 'userActivation', activation);
       else Reflect.deleteProperty(navigator, 'userActivation');

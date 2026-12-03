@@ -58,7 +58,8 @@ export function logoutFailureMessage(
 
 // The UI presents this one-shot continuation and returns a way to dismiss it.
 // It never receives the SDK or authority to publish an authenticated session.
-export type PopupPrompt = (continueLogin: () => void) => () => void;
+export type PopupPromptReason = 'ready' | 'popup-blocked';
+export type PopupPrompt = (continueLogin: () => void, reason: PopupPromptReason) => () => void;
 export type LoginPhase = 'preparing' | 'interactive' | 'finishing';
 export type LoginInteraction = {
   readonly prompt: PopupPrompt;

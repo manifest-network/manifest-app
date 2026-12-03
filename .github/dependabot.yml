@@ -29,7 +29,7 @@ updates:
     ignore:
       # Upgrade Web3Auth, the pinned signing worker, and the core restore hook
       # together; validate the application's lifecycle contract on each upgrade.
-      # Hold version updates only: security fixes must still be proposed for review.
+      # Hold version updates; do not assume these rules permit security update PRs.
       - dependency-name: '@web3auth/*'
         update-types:
           [

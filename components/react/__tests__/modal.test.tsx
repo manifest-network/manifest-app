@@ -227,7 +227,7 @@ describe('TailwindModal', () => {
         client: Object.create(Web3AuthClient.prototype),
         disconnect: jest.fn().mockResolvedValue(undefined),
         connectFromUser: jest.fn((_hint: unknown, { prompt }: LoginInteraction) => {
-          prompt(open);
+          prompt(open, 'ready');
           return connected.promise;
         }),
       };

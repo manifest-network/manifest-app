@@ -121,8 +121,7 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       localStorage.removeItem(currentWalletKey);
   }
   override setError(error?: Error | string): void {
-    // Core wraps connection failures in ConnectError, preserving the message.
-    if (error instanceof Error && error.message === new LoginCancelledError().message) {
+    if (error instanceof LoginCancelledError) {
       this.reset();
       this.#clearSavedSelection();
       return;

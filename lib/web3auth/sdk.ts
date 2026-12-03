@@ -67,10 +67,15 @@ class ReadyAuth {
   }
 }
 
-function storedAuthSession(sdk: Web3Auth) {
+function authSessionState(sdk: Web3Auth) {
   const connector = sdk.getConnector(WALLET_CONNECTORS.AUTH);
   const auth = connector && 'authInstance' in connector ? connector.authInstance : undefined;
-  if (!auth || typeof auth !== 'object' || !('sessionId' in auth) || !auth.sessionId) return;
+  if (auth && typeof auth === 'object' && 'sessionId' in auth) return auth;
+}
+
+function storedAuthSession(sdk: Web3Auth) {
+  const auth = authSessionState(sdk);
+  if (!auth?.sessionId) return;
   return {
     get sessionId() {
       return auth.sessionId;
@@ -124,6 +129,20 @@ export class AuthorizedSession {
 
 // This scope owns initialization, authentication and key handoff together. Its
 // consumer receives authorization, never responsibility for logout or disposal.
+type InitializationResult = { kind: 'ready' } | { kind: 'failed'; error: Error };
+
+function requireInitialization(
+  result: InitializationResult,
+  intent: 'restore' | 'login' | 'logout',
+  sdk: Web3Auth
+): void {
+  if (result.kind === 'ready') return;
+  // Failed init may still expose a session we can clear, or confirm its absence.
+  // Failure before Auth exists is not evidence that stored authentication is gone.
+  if (intent === 'logout' && (sdk.connected || authSessionState(sdk))) return;
+  throw result.error;
+}
+
 async function withBrowserSession<T>(
   isMobile: boolean,
   options: Web3AuthClientOptions,
@@ -142,50 +161,43 @@ async function withBrowserSession<T>(
       uiConfig: { ...options.client.uiConfig, uxMode },
     })
   );
-  const initialization = initialize(resources);
-  let initializationSettled = false;
-  void initialization.then(
-    () => {
-      initializationSettled = true;
-    },
-    () => {
-      initializationSettled = true;
-    }
+  // Completion and success are different facts. Sign-out may clear a known Auth
+  // session even after failed initialization; login/restore require success.
+  const initialization = initialize(resources).then(
+    () => ({ kind: 'ready' as const }),
+    error => ({ kind: 'failed' as const, error: asError(error) })
   );
+  let initialized: Awaited<typeof initialization>;
   try {
     // A deadline stops observation, not the SDK. The callback URL may already
     // have been consumed; tearing down Auth here would destroy its result.
-    await withTimeout(
+    initialized = await withTimeout(
       attempt.read(initialization),
       60000,
-      'Login timed out. Please wait and retry, or reload this page.'
+      'Session preparation timed out.'
     );
-  } catch (error) {
-    const drain = (async () => {
+  } catch {
+    const drain = initialization.then(async result => {
       try {
-        await initialization;
+        if (intent === 'logout') requireInitialization(result, intent, resources.sdk);
+        if (attempt.signal.aborted || intent === 'logout') await clearSession(resources);
       } finally {
-        try {
-          if (attempt.signal.aborted || intent === 'logout') await clearSession(resources);
-        } finally {
-          resources.dispose();
-        }
+        resources.dispose();
       }
-    })();
-    if (initializationSettled) {
-      await drain;
-      throw error;
-    }
+    });
     // Include an unabortable logout that itself exceeded its observation deadline.
     const settled = drain.catch(async failure => {
       if (failure instanceof UnsettledSessionError) return await failure.settled;
-      if (attempt.signal.aborted && failure === error) return;
       throw failure;
     });
-    throw new UnsettledSessionError(asError(error).message, settled);
+    throw new UnsettledSessionError(
+      intent === 'logout' ? 'logout' : attempt.signal.aborted ? 'cancellation' : 'initialization',
+      settled
+    );
   }
   try {
     attempt.check();
+    requireInitialization(initialized, intent, resources.sdk);
     return await consume(resources);
   } catch (error) {
     if (attempt.signal.aborted) throw new LoginCancelledError();
@@ -324,13 +336,14 @@ export async function loginBrowserSession<T>(
     try {
       // A typed passwordless request always authenticates the supplied hint. We do
       // not infer identity from undocumented phone/email formatting in getUserInfo.
-      if (sdk.connected) {
-        const session = await AuthorizedSession.from(resources);
-        if (
-          request.kind === 'social' &&
-          session.userInfo.authConnection === request.provider &&
-          !localStorage.getItem(logoutKey(options))
-        ) {
+      if (sdk.connected && request.kind === 'social' && !localStorage.getItem(logoutKey(options))) {
+        // Profile reuse is optional. An unreadable old profile must not prevent
+        // an explicit login from clearing that session and authenticating again.
+        const session = await attempt
+          .read(AuthorizedSession.from(resources))
+          .catch(() => undefined);
+        attempt.check();
+        if (session?.userInfo.authConnection === request.provider) {
           return await consume(session);
         }
       }

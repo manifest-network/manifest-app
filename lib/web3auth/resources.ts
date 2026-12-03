@@ -8,7 +8,8 @@ import {
 
 import { UnsettledSessionError, withTimeout } from './operation';
 
-// Upstream HTTP logout itself has a 60-second timeout; allow it to settle first.
+// Allow a single upstream 60-second HTTP request to settle first. Token refresh
+// and wallet-services logout can take longer; this is only an observation limit.
 export const LOGOUT_TIMEOUT_MS = 75000;
 
 // The SDK returns from init before connector initialization finishes. Observe
@@ -55,14 +56,8 @@ export class SdkResources {
   clearSession(start: () => Promise<void>): Promise<void> {
     if (this.#mutation) return this.#mutation.observed;
     const settled = Promise.resolve().then(start);
-    const message =
-      'Remote logout is still pending. Please wait and retry, or reload this page before signing in.';
-    const observed = withTimeout(
-      settled,
-      LOGOUT_TIMEOUT_MS,
-      message,
-      () => new UnsettledSessionError(message, settled)
-    );
+    const pending = new UnsettledSessionError('logout', settled);
+    const observed = withTimeout(settled, LOGOUT_TIMEOUT_MS, pending.message, () => pending);
     const mutation = { settled, observed };
     this.#mutation = mutation;
     const release = () => {
@@ -92,6 +87,9 @@ export class SdkResources {
   }
 
   #cleanup(): void {
+    // Late connector/SDK completion cannot tear down a still-running logout.
+    // dispose() has already arranged cleanup at the mutation's real settlement.
+    if (this.#mutation) return;
     // SDK cleanup skips NOT_READY connectors, including partially failed init.
     // Include those explicitly; they may already have created hidden iframes.
     const unfinished = [...this.#connectors.keys()].filter(

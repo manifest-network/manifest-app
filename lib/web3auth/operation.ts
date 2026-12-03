@@ -52,10 +52,18 @@ export class Attempt {
 // carries the outstanding work so the coordinator cannot grant a new owner.
 export class UnsettledSessionError extends Error {
   constructor(
-    message: string,
+    readonly reason: 'initialization' | 'cancellation' | 'logout',
     readonly settled: Promise<unknown>
   ) {
-    super(message);
+    super(
+      {
+        initialization: 'Sign-in is still preparing. Please wait and retry, or reload this page.',
+        cancellation:
+          'The previous sign-in is still closing. Please wait and retry, or reload this page.',
+        logout:
+          'Remote logout is still pending. Please wait and retry, or reload this page before signing in.',
+      }[reason]
+    );
     // Ownership may be inspected by direct callers as well as a coordinator.
     // Observe rejection now; callers still receive the original settled promise.
     void settled.catch(() => {});

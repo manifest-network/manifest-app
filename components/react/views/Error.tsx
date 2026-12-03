@@ -28,6 +28,7 @@ export const Error = ({
       <div className="flex flex-row items-center justify-between">
         <button
           type="button"
+          aria-label="Back to wallet list"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
           onClick={onReturn}
         >
@@ -38,6 +39,7 @@ export const Error = ({
         </Dialog.Title>
         <button
           type="button"
+          aria-label="Close"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
           onClick={onClose}
         >

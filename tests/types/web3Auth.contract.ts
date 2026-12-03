@@ -45,7 +45,9 @@ new AuthorizedSession(provider, userInfo);
 // @ts-expect-error Authorization must retain a resource owner for SDK cleanup.
 AuthorizedSession.from(sdk);
 // @ts-expect-error An unsettled mutation must carry the work that still owns the session.
-new UnsettledSessionError('Remote cleanup is pending');
+new UnsettledSessionError('logout');
+// @ts-expect-error Pending work has a typed reason, never a cancellation/error message.
+new UnsettledSessionError('Login cancelled.', Promise.resolve());
 // @ts-expect-error Matching public fields cannot forge the authorization capability.
 const forged: AuthorizedSession = { provider, userInfo };
 // @ts-expect-error Absence is an outcome, not a session containing a provider.

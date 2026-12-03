@@ -2,8 +2,69 @@ import { afterEach, expect, jest, spyOn, test } from 'bun:test';
 
 import { duringRedirect, openWithUserActivation } from '../browser';
 import { Attempt, withTimeout } from '../operation';
+import { LoginCancelledError } from '../types';
 
 afterEach(() => jest.restoreAllMocks());
+
+test('every blocked Continue requires a fresh click and carries recovery wording', async () => {
+  const continuations: (() => void)[] = [];
+  const reasons: string[] = [];
+  const open = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('popup window is blocked; developer configuration details'))
+    .mockRejectedValueOnce(new Error('popup window is blocked again'))
+    .mockResolvedValue('connected');
+  const login = openWithUserActivation(open, new Attempt(), (resume, reason) => {
+    continuations.push(resume);
+    reasons.push(reason);
+    return () => {};
+  });
+  for (let i = 0; i < 3; i++) {
+    expect(open).toHaveBeenCalledTimes(i);
+    continuations[i]();
+    expect(open).toHaveBeenCalledTimes(i + 1);
+    continuations[i]();
+    expect(open).toHaveBeenCalledTimes(i + 1);
+    for (let j = 0; j < 10; j++) await Promise.resolve();
+  }
+  expect(await login).toBe('connected');
+  expect(reasons).toEqual(['ready', 'popup-blocked', 'popup-blocked']);
+});
+
+test('cancelling a blocked Continue revokes the replacement click', async () => {
+  const attempt = new Attempt();
+  const open = jest.fn().mockRejectedValue(new Error('popup window is blocked'));
+  let resume!: () => void;
+  const login = openWithUserActivation(open, attempt, continuation => {
+    resume = continuation;
+    return () => {};
+  }).catch(error => error);
+  resume();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  attempt.cancel();
+  resume();
+  expect(await login).toBeInstanceOf(LoginCancelledError);
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+test('a blocked popup without a prompt gives user recovery instead of SDK developer text', async () => {
+  const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+  Object.defineProperty(navigator, 'userActivation', {
+    configurable: true,
+    value: { isActive: true },
+  });
+  try {
+    await expect(
+      openWithUserActivation(
+        () => Promise.reject(new Error('popup window is blocked; developer configuration details')),
+        new Attempt()
+      )
+    ).rejects.toThrow('Allow popups for this site and try signing in again.');
+  } finally {
+    if (activation) Object.defineProperty(navigator, 'userActivation', activation);
+    else Reflect.deleteProperty(navigator, 'userActivation');
+  }
+});
 
 test('Continue opens synchronously, once, and owns the popup until the SDK settles', async () => {
   const attempt = new Attempt();
