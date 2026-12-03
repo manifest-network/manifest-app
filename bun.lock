@@ -9,7 +9,7 @@
         "@cosmjs/stargate": "npm:@manifest-network/stargate@0.32.4-ll.5",
         "@cosmos-kit/ledger": "2.16.1",
         "@cosmos-kit/react": "2.24.1",
-        "@cosmos-kit/web3auth": "2.18.1",
+        "@cosmos-kit/web3auth": "2.18.2",
         "@fontsource/manrope": "5.3.0",
         "@headlessui/react": "2.2.10",
         "@headlessui/tailwindcss": "0.2.2",
@@ -377,7 +377,7 @@
 
     "@cosmos-kit/walletconnect": ["@cosmos-kit/walletconnect@2.15.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@walletconnect/sign-client": "^2.9.0", "@walletconnect/utils": "^2.9.0", "events": "3.3.0" }, "peerDependencies": { "@cosmjs/amino": ">=0.32.3", "@cosmjs/proto-signing": ">=0.32.3", "@walletconnect/types": "2.11.0" } }, "sha512-KinnhgLbrxDpP3Teic8dZaDkD3NNHBTM341B89ua5MCz63T7bqPi6KeViHQZZeL89/hA4W4V/3ZrMg4tkdRHog=="],
 
-    "@cosmos-kit/web3auth": ["@cosmos-kit/web3auth@2.18.1", "", { "dependencies": { "@cosmos-kit/core": "^2.18.1", "@react-native-async-storage/async-storage": "^2.2.0", "@toruslabs/eccrypto": "6.2.0", "@web3auth/auth": "^10.5.0", "@web3auth/modal": "^10.4.0", "url": "^0.11.1", "viem": "^2.23.0" }, "peerDependencies": { "@chain-registry/types": ">= 0.17", "@cosmjs/amino": "^0.32.3", "@cosmjs/proto-signing": "^0.32.3", "@keplr-wallet/cosmos": ">= 0.10", "cosmjs-types": "^0.9.0" } }, "sha512-U6p6qfthbz0Ea3rkcm5jiTb0Qn+VH0ehzh/fOiq0gaQYSrQBvDIt7uRunKWjye1LnwLJ0VFkEMtnpM9+5kRhXQ=="],
+    "@cosmos-kit/web3auth": ["@cosmos-kit/web3auth@2.18.2", "", { "dependencies": { "@cosmjs/crypto": "^0.36.2", "@cosmjs/encoding": "^0.36.2", "@cosmos-kit/core": "2.18.2", "@react-native-async-storage/async-storage": "^2.2.0", "@toruslabs/eccrypto": "6.2.0", "@web3auth/auth": "^10.5.0", "@web3auth/modal": "^10.4.0", "url": "^0.11.1", "viem": "^2.23.0" }, "peerDependencies": { "@chain-registry/types": ">= 0.17", "@cosmjs/amino": "^0.32.3", "@cosmjs/proto-signing": "^0.32.3", "@keplr-wallet/cosmos": ">= 0.10", "cosmjs-types": "^0.9.0" } }, "sha512-npLPrj+1LL7Mj0Wu8cFCssK+K4LU90ALEmOKuuzJqV4iaw1AAd8uZAIOQmkVG+DXnnkefR5M0oXCYrLUSq2BfQ=="],
 
     "@cosmostation/extension-client": ["@cosmostation/extension-client@0.1.15", "", {}, "sha512-HlXYJjFrNpjiV/GUKhri1UL8/bhlOIFFLpRF78YDSqq16x0+plIqx5CAvEusFcKTDpVfpeD5sfUHiKvP7euNFg=="],
 
