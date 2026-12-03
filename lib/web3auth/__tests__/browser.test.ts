@@ -54,3 +54,76 @@ test('cancelling a pending redirect reloads; cancelling a settled redirect does 
   finished.cancel();
   expect(reload).toHaveBeenCalledTimes(1);
 });
+
+test('active browser gestures open immediately without a Continue prompt', async () => {
+  const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+  Object.defineProperty(navigator, 'userActivation', {
+    configurable: true,
+    value: { isActive: true },
+  });
+  try {
+    const open = jest.fn().mockResolvedValue('connected');
+    const prompt = jest.fn();
+    const login = openWithUserActivation(open, new Attempt(), prompt);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(await login).toBe('connected');
+  } finally {
+    if (activation) Object.defineProperty(navigator, 'userActivation', activation);
+    else Reflect.deleteProperty(navigator, 'userActivation');
+  }
+});
+
+test('an expired browser gesture without a UI prompt fails before opening OAuth', async () => {
+  const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+  Object.defineProperty(navigator, 'userActivation', {
+    configurable: true,
+    value: { isActive: false },
+  });
+  try {
+    const open = jest.fn();
+    await expect(openWithUserActivation(open, new Attempt())).rejects.toThrow('Select Continue');
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    if (activation) Object.defineProperty(navigator, 'userActivation', activation);
+    else Reflect.deleteProperty(navigator, 'userActivation');
+  }
+});
+
+test.each(['Popup blocked', 'Network unavailable'])(
+  'a browser reporting active grants a fresh click only after an explicit popup-blocked error: %s',
+  async message => {
+    const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+    Object.defineProperty(navigator, 'userActivation', {
+      configurable: true,
+      value: { isActive: true },
+    });
+    try {
+      const open = jest
+        .fn()
+        .mockRejectedValueOnce(new Error(message))
+        .mockResolvedValue('connected');
+      let resume!: () => void;
+      const prompt = jest.fn((continuation: () => void) => {
+        resume = continuation;
+        return () => {};
+      });
+      const login = openWithUserActivation(open, new Attempt(), prompt);
+      if (message === 'Popup blocked') {
+        await Promise.resolve();
+        expect(prompt).toHaveBeenCalledTimes(1);
+        expect(open).toHaveBeenCalledTimes(1);
+        resume();
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(await login).toBe('connected');
+      } else {
+        await expect(login).rejects.toThrow(message);
+        expect(prompt).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      if (activation) Object.defineProperty(navigator, 'userActivation', activation);
+      else Reflect.deleteProperty(navigator, 'userActivation');
+    }
+  }
+);

@@ -1,5 +1,5 @@
 import { Attempt } from './operation';
-import type { PopupPrompt } from './types';
+import { type PopupPrompt, asError } from './types';
 
 export function openWithUserActivation<T>(
   open: () => Promise<T>,
@@ -7,13 +7,29 @@ export function openWithUserActivation<T>(
   prompt?: PopupPrompt
 ): Promise<T> {
   attempt.check();
-  if (navigator.userActivation?.isActive) return open();
+  if (navigator.userActivation?.isActive) {
+    return open().catch(error => {
+      // Activation is necessary, but not a promise that every browser permits
+      // this popup. Retry only an explicit popup-blocked failure, on a new click.
+      if (!prompt || !/popup.*block|block.*popup/i.test(asError(error).message)) throw error;
+      return promptForClick(open, attempt, prompt);
+    });
+  }
   if (!prompt) {
     // Non-browser callers may not expose the activation API. Browser UI callers
     // always supply a prompt, including browsers without that API.
     if (!navigator.userActivation) return open();
     return Promise.reject(new Error('Select Continue to open the login window.'));
   }
+  return promptForClick(open, attempt, prompt);
+}
+
+function promptForClick<T>(
+  open: () => Promise<T>,
+  attempt: Attempt,
+  prompt: PopupPrompt
+): Promise<T> {
+  attempt.check();
   return new Promise<T>((resolve, reject) => {
     let waiting = true;
     let dismiss: (() => void) | undefined;

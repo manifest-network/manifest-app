@@ -6,6 +6,7 @@ import React from 'react';
 
 import { TailwindModal } from '@/components/react/modal';
 import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
+import type { LoginInteraction } from '@/lib/web3auth/types';
 import { clearAllMocks, mockModule, mockRouter } from '@/tests';
 
 describe('TailwindModal', () => {
@@ -225,7 +226,7 @@ describe('TailwindModal', () => {
         walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_twitter', prettyName: 'Twitter' },
         client: Object.create(Web3AuthClient.prototype),
         disconnect: jest.fn().mockResolvedValue(undefined),
-        connectFromUser: jest.fn((_hint: unknown, prompt: (resume: () => void) => () => void) => {
+        connectFromUser: jest.fn((_hint: unknown, { prompt }: LoginInteraction) => {
           prompt(open);
           return connected.promise;
         }),
@@ -454,7 +455,10 @@ describe('TailwindModal', () => {
       // Test SMS submission
       fireEvent.click(screen.getByText('Submit SMS'));
 
-      expect(connectFromUser).toHaveBeenCalledWith('+1234567890', expect.any(Function));
+      expect(connectFromUser).toHaveBeenCalledWith(
+        '+1234567890',
+        expect.objectContaining({ prompt: expect.any(Function), onPhase: expect.any(Function) })
+      );
       expect(smsWalletRepo.connect).not.toHaveBeenCalled();
     });
 

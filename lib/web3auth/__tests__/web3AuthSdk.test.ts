@@ -38,9 +38,12 @@ class SessionSDK extends Web3AuthNoModal {
   readonly userResponse = Promise.withResolvers<[]>();
   connectionTask?: Promise<unknown>;
 
-  constructor(connectOnly = false) {
+  constructor(
+    connectOnly = false,
+    chainNamespace: (typeof CHAIN_NAMESPACES)[keyof typeof CHAIN_NAMESPACES] = CHAIN_NAMESPACES.OTHER
+  ) {
     const chain = {
-      chainNamespace: CHAIN_NAMESPACES.OTHER,
+      chainNamespace,
       chainId: '0x1',
       rpcTarget: 'https://rpc.invalid',
       displayName: 'Test chain',
@@ -92,6 +95,15 @@ class SessionSDK extends Web3AuthNoModal {
     this.on(CONNECTOR_EVENTS.CONNECTED, () => this.connectedEvent.resolve());
   }
 
+  async initWithSwallowedConnectorError() {
+    await this.setupCommonJRPCProvider();
+    this.connectors = [this.auth];
+    await this.setupConnector(this.auth);
+    // no-modal.init emits READY even when setupConnector swallowed init failure.
+    this.status = CONNECTOR_STATUS.READY;
+    this.emit(CONNECTOR_EVENTS.READY);
+  }
+
   async initExpiredSession() {
     await this.setupCommonJRPCProvider();
     this.connectors = [this.auth];
@@ -139,6 +151,106 @@ afterEach(() => {
 });
 
 describe('installed Web3Auth v11 session lifecycle', () => {
+  test('SDK READY after a swallowed real Auth init error cannot start an EIP155 login', async () => {
+    spyOn(console, 'error').mockImplementation(() => {});
+    const originalURL = window.location.href;
+    window.location.href = 'https://wallet.test/?error=access_denied';
+    // Keep real Auth initialization and connector routing; stub only the wallet
+    // services iframe, which is irrelevant to the failed redirect callback.
+    mockModule('@web3auth/ws-embed', () => ({
+      default: class {
+        async init() {}
+      },
+    }));
+    const sdk = new SessionSDK(true, CHAIN_NAMESPACES.EIP155);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
+    const connect = spyOn(sdk, 'connectTo');
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    try {
+      await expect(
+        loginBrowserSession(
+          false,
+          {
+            loginProvider: 'google',
+            client: sdk.coreOptions,
+            promptSign: async () => true,
+          },
+          loginRequest('google'),
+          new Attempt()
+        )
+      ).rejects.toThrow('Unable to initialize sign-in');
+      expect(sdk.status).toBe(CONNECTOR_STATUS.READY);
+      expect(sdk.auth.status).toBe(CONNECTOR_STATUS.NOT_READY);
+      expect(sdk.auth.authInstance?.constructor.name).toBe('Auth');
+      expect(connect).not.toHaveBeenCalled();
+    } finally {
+      window.location.href = originalURL;
+    }
+  });
+
+  test('an explicitly blocked popup retries the real connector on the same SDK after Continue', async () => {
+    const activation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+    Object.defineProperty(navigator, 'userActivation', {
+      configurable: true,
+      value: { isActive: true },
+    });
+    const sdk = new SessionSDK(true);
+    sdk.userResponse.resolve([]);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initDetachedSession());
+    const create = jest.fn(() => sdk);
+    mockModule('@web3auth/modal', () => ({ Web3Auth: create }));
+    const oauth = spyOn(
+      sdk.auth as unknown as { connectWithSocialLogin: () => Promise<void> },
+      'connectWithSocialLogin'
+    )
+      .mockRejectedValueOnce(new Error('popup window is blocked'))
+      .mockImplementation(async () => {
+        Object.assign(sdk.auth.authInstance!, {
+          sessionId: 'fresh-session',
+          privKey: '02'.repeat(32),
+        });
+      });
+    // v11 connectTo ignores connector.connect's returned rejection even though
+    // its ERRORED event correctly rejects the public call. Observe that duplicate
+    // promise so Bun does not treat upstream's unhandled rejection as test failure;
+    // return the original promise and retain all real connector/event behavior.
+    const connect = sdk.auth.connect.bind(sdk.auth);
+    spyOn(sdk.auth, 'connect').mockImplementation(params => {
+      const task = connect(params);
+      void task.catch(() => {});
+      return task;
+    });
+    spyOn(console, 'error').mockImplementation(() => {});
+    const prompted = Promise.withResolvers<() => void>();
+    try {
+      const login = loginBrowserSession(
+        false,
+        {
+          loginProvider: 'google',
+          client: sdk.coreOptions,
+          promptSign: async () => true,
+        },
+        loginRequest('google'),
+        new Attempt(),
+        resume => {
+          prompted.resolve(resume);
+          return () => {};
+        }
+      );
+      const resume = await prompted.promise;
+      expect(sdk.auth.status).toBe(CONNECTOR_STATUS.READY);
+      expect(oauth).toHaveBeenCalledTimes(1);
+      resume();
+      const session = await login;
+      expect<unknown>(session.sdk).toBe(sdk);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(oauth).toHaveBeenCalledTimes(2);
+    } finally {
+      if (activation) Object.defineProperty(navigator, 'userActivation', activation);
+      else Reflect.deleteProperty(navigator, 'userActivation');
+    }
+  });
+
   test('a real disconnected connector retains Auth authority until Auth.logout clears it', async () => {
     const sdk = new SessionSDK(true);
     spyOn(sdk, 'init').mockImplementation(() => sdk.initDetachedSession());

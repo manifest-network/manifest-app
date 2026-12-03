@@ -1,7 +1,25 @@
-import { LoginCancelledError } from './types';
+import { LoginCancelledError, type LoginPhase } from './types';
 
 export class Attempt {
   readonly #controller = new AbortController();
+  #phase: LoginPhase = 'preparing';
+  constructor(private readonly onPhase?: (phase: LoginPhase) => void) {}
+  get phase(): LoginPhase {
+    return this.#phase;
+  }
+  // Only the scope containing an acknowledged SDK connection owns interaction.
+  // Key preparation and late logout run after this scope, and may be queued behind.
+  async interact<T>(operation: () => Promise<T>): Promise<T> {
+    this.check();
+    this.#phase = 'interactive';
+    this.onPhase?.(this.#phase);
+    try {
+      return await operation();
+    } finally {
+      this.#phase = 'finishing';
+      this.onPhase?.(this.#phase);
+    }
+  }
   get signal(): AbortSignal {
     return this.#controller.signal;
   }
@@ -18,7 +36,12 @@ export interface SessionOwner {
 }
 type Ownership =
   | { kind: 'idle'; owner?: SessionOwner }
-  | { kind: 'restore' | 'login' | 'logout'; owner: SessionOwner; done: Promise<void> };
+  | {
+      kind: 'restore' | 'login' | 'logout';
+      owner: SessionOwner;
+      attempt: Attempt;
+      done: Promise<void>;
+    };
 
 // Login/restore attempts are cancellable; logout is a separate, non-cancellable
 // operation. Wait for finite restoration/logout work, but never queue a new
@@ -46,7 +69,10 @@ export class SessionCoordinator {
     operation: (attempt: Attempt) => Promise<T>
   ): Promise<T> {
     while (this.#state.kind !== 'idle') {
-      if (this.#state.kind === 'login' && !(kind === 'logout' && this.#state.owner === owner)) {
+      if (
+        this.#state.attempt.phase === 'interactive' &&
+        !(kind === 'logout' && this.#state.owner === owner)
+      ) {
         throw new Error('Another sign-in is still finishing. Close its window and try again.');
       }
       await this.#state.done;
@@ -58,7 +84,7 @@ export class SessionCoordinator {
     const done = new Promise<void>(resolve => {
       release = resolve;
     });
-    this.#state = { kind, owner, done };
+    this.#state = { kind, owner, attempt, done };
     try {
       const result = await operation(attempt);
       attempt.check();

@@ -13,16 +13,17 @@ import {
 import { SigningSession } from './signing';
 import {
   LoginCancelledError,
+  type LoginInteraction,
   type LoginRequest,
   type LogoutResult,
-  type PopupPrompt,
   type RestoreResult,
   type Web3AuthClientOptions,
   asError,
   sameLogin,
 } from './types';
 
-type Intent = { kind: 'restore' } | { kind: 'login'; request: LoginRequest; prompt?: PopupPrompt };
+type Intent =
+  { kind: 'restore' } | { kind: 'login'; request: LoginRequest; interaction?: LoginInteraction };
 type ClientState =
   | { kind: 'idle' }
   | { kind: 'preparing'; intent: Intent; attempt: Attempt; task: Promise<RestoreResult> }
@@ -58,10 +59,10 @@ export class Web3AuthClient implements WalletClient {
   restore(): Promise<RestoreResult> {
     return this.#prepare({ kind: 'restore' });
   }
-  async login(request: LoginRequest, prompt?: PopupPrompt): Promise<void> {
+  async login(request: LoginRequest, interaction?: LoginInteraction): Promise<void> {
     if (request.provider !== this.#options.loginProvider)
       throw new Error('The login request belongs to a different wallet.');
-    await this.#prepare({ kind: 'login', request, prompt });
+    await this.#prepare({ kind: 'login', request, interaction });
   }
 
   async #prepare(intent: Intent): Promise<RestoreResult> {
@@ -89,7 +90,7 @@ export class Web3AuthClient implements WalletClient {
     if (intent.kind === 'restore' && this.#coordinator.belongsToAnother(this))
       return { kind: 'absent' };
     this.dispose();
-    const attempt = new Attempt();
+    const attempt = new Attempt(intent.kind === 'login' ? intent.interaction?.onPhase : undefined);
     const task = this.#coordinator
       .prepare(this, intent.kind, attempt, async attempt => {
         this.#disconnectTask = undefined;
@@ -103,7 +104,7 @@ export class Web3AuthClient implements WalletClient {
                   this.#options,
                   intent.request,
                   attempt,
-                  intent.prompt
+                  intent.interaction?.prompt
                 ),
               };
         attempt.check();

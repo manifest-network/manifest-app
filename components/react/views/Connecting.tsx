@@ -30,6 +30,7 @@ export const Connecting = ({
         <button
           type="button"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
+          aria-label="Back to wallet list"
           onClick={onReturn}
         >
           <ChevronLeftIcon className="w-5 h-5" aria-hidden="true" />
@@ -40,6 +41,7 @@ export const Connecting = ({
         <button
           type="button"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
+          aria-label="Close"
           onClick={onClose}
         >
           <XMarkIcon className="w-5 h-5" aria-hidden="true" />

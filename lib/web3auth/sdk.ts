@@ -23,6 +23,43 @@ const usable = (sdk: Web3Auth) =>
     CONNECTOR_INITIAL_AUTHENTICATION_MODE.CONNECT_ONLY &&
     sdk.status === CONNECTOR_STATUS.CONNECTED);
 
+// SDK READY is not evidence that its Auth connector initialized successfully.
+// Only this checked capability can start an interactive connection.
+class ReadyAuth {
+  private constructor(private readonly sdk: Web3Auth) {}
+  static from(sdk: Web3Auth): ReadyAuth {
+    if (sdk.getConnector(WALLET_CONNECTORS.AUTH)?.status !== CONNECTOR_STATUS.READY)
+      throw new Error('Unable to initialize sign-in. Please try again.');
+    return new ReadyAuth(sdk);
+  }
+  open(request: LoginRequest, attempt: Attempt) {
+    // Recheck immediately before the click continuation uses the capability.
+    ReadyAuth.from(this.sdk);
+    attempt.check();
+    let started = false;
+    const acknowledge = () => {
+      started = true;
+    };
+    this.sdk.once(CONNECTOR_EVENTS.CONNECTING, acknowledge);
+    let connection: ReturnType<Web3Auth['connectTo']>;
+    try {
+      connection = this.sdk.connectTo(WALLET_CONNECTORS.AUTH, {
+        authConnection: request.provider,
+        loginHint: request.kind === 'passwordless' ? request.hint : undefined,
+      });
+    } finally {
+      this.sdk.off(CONNECTOR_EVENTS.CONNECTING, acknowledge);
+    }
+    // The pinned connector emits CONNECTING synchronously, before invoking
+    // OAuth. Do not wait forever on connectTo when it discards a preflight error.
+    if (!started) {
+      void connection.catch(() => {});
+      return Promise.reject(new Error('Sign-in could not start. Please try again.'));
+    }
+    return attempt.interact(() => connection);
+  }
+}
+
 function storedAuthSession(sdk: Web3Auth) {
   const connector = sdk.getConnector(WALLET_CONNECTORS.AUTH);
   const auth = connector && 'authInstance' in connector ? connector.authInstance : undefined;
@@ -114,10 +151,23 @@ async function initialize(
         // The real connector emits this for an expired cached auth session.
         // A failed connection with a still-present session remains retryable.
         const hasSession = storedAuthSession(sdk);
-        if (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected && !hasSession) finish();
-        else finish(rehydrationError);
-      } else if (usable(sdk) || (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected)) finish();
-      else if (sdk.status === CONNECTOR_STATUS.ERRORED)
+        if (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected && !hasSession) {
+          try {
+            ReadyAuth.from(sdk);
+            finish();
+          } catch (error) {
+            finish(asError(error));
+          }
+        } else finish(rehydrationError);
+      } else if (usable(sdk)) finish();
+      else if (sdk.status === CONNECTOR_STATUS.READY && !sdk.connected) {
+        try {
+          ReadyAuth.from(sdk);
+          finish();
+        } catch (error) {
+          finish(asError(error));
+        }
+      } else if (sdk.status === CONNECTOR_STATUS.ERRORED)
         finish(new Error('Unable to initialize your login. Please try again.'));
     };
     const fail = (error: unknown) => finish(asError(error));
@@ -157,7 +207,7 @@ export async function restoreBrowserSession(
   const sdk = await initialize(isMobile, options, attempt);
   if (!sdk.connected) {
     if (storedAuthSession(sdk))
-      throw new Error('Unable to restore the saved login session. Please try again.');
+      throw new Error('Unable to restore the saved login session. Please sign in again.');
     return { kind: 'absent' };
   }
   const session = await AuthorizedSession.from(sdk);
@@ -200,11 +250,8 @@ export async function loginBrowserSession(
   try {
     // The SDK owns popup completion/cancellation. A second timer would abandon
     // an OTP/MFA flow while it can still persist a successful session.
-    const open = () =>
-      sdk.connectTo(WALLET_CONNECTORS.AUTH, {
-        authConnection: request.provider,
-        loginHint: request.kind === 'passwordless' ? request.hint : undefined,
-      });
+    const ready = ReadyAuth.from(sdk);
+    const open = () => ready.open(request, attempt);
     if (redirect) await duringRedirect(open, attempt);
     else await openWithUserActivation(open, attempt, prompt);
     const session = await AuthorizedSession.from(sdk);

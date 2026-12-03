@@ -1,11 +1,13 @@
 // Compile-only regression checks: these invalid programs must remain rejected.
 import type { IProvider, Web3Auth } from '@web3auth/modal';
 
+import type { Web3AuthOperationView } from '@/components/react/useWeb3AuthOperation';
 import type { Web3AuthClient } from '@/lib/web3auth/client';
 import { Attempt } from '@/lib/web3auth/operation';
 import { AuthorizedSession, type UserInfo } from '@/lib/web3auth/sdk';
 import { SigningSession } from '@/lib/web3auth/signing';
 import { type LoginRequest, type RestoreResult, loginRequest } from '@/lib/web3auth/types';
+import type { Web3AuthChainWallet } from '@/lib/web3auth/wallet';
 
 declare const sdk: Web3Auth;
 declare const provider: IProvider;
@@ -40,3 +42,18 @@ restored.provider;
 
 const request: LoginRequest = loginRequest('email_passwordless', 'user@example.com');
 void [missingHint, uncheckedHint, request, forged];
+
+declare const wallet: Web3AuthChainWallet;
+const logoutWithContinue: Web3AuthOperationView = {
+  kind: 'logout',
+  wallet,
+  // @ts-expect-error Logout cannot offer a login continuation.
+  stage: { kind: 'continue', resume() {} },
+};
+const missingContinuation: Web3AuthOperationView = {
+  kind: 'login',
+  wallet,
+  // @ts-expect-error A Continue view must carry the click capability.
+  stage: { kind: 'continue' },
+};
+void [logoutWithContinue, missingContinuation];

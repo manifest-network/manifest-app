@@ -25,6 +25,7 @@ import { useDeviceDetect } from '@/hooks';
 import { useClientReset } from '@/hooks/useClientReset';
 import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
 
+import { useWeb3AuthOperation } from './useWeb3AuthOperation';
 import {
   Connected,
   Connecting,
@@ -40,6 +41,7 @@ export enum ModalView {
   WalletList,
   QRCode,
   Connecting,
+  SigningOut,
   Connected,
   Error,
   NotExist,
@@ -77,12 +79,10 @@ export const TailwindModal: React.FC<
   const [selectedWallet, setSelectedWallet] = useState<ChainWalletBase | undefined>();
   const [qrState, setQRState] = useState<State>(State.Init);
   const [qrMessage, setQrMessage] = useState<string>('');
-  const [loginTarget, setLoginTarget] = useState<Web3AuthChainWallet>();
-  const [continueLogin, setContinueLogin] = useState<() => void>();
-  const pendingLogin = useRef<{ wallet: Web3AuthChainWallet } | undefined>(undefined);
+  const { view: operation, login, logout, cancel: cancelLogin } = useWeb3AuthOperation();
   const choosingWallet = useRef(false);
 
-  const current = loginTarget ?? walletRepo?.current;
+  const current = operation.kind === 'idle' ? walletRepo?.current : operation.wallet;
   const currentWalletData = current?.walletInfo;
   const walletStatus = current?.walletStatus || WalletStatus.Disconnected;
   const currentWalletName = current?.walletName;
@@ -90,7 +90,11 @@ export const TailwindModal: React.FC<
   const { forceCompleteReset } = useClientReset();
 
   useEffect(() => {
-    if (isOpen && !pendingLogin.current && !choosingWallet.current) {
+    if (isOpen && !choosingWallet.current) {
+      if (operation.kind === 'login' || operation.kind === 'logout') {
+        setCurrentView(operation.kind === 'login' ? ModalView.Connecting : ModalView.SigningOut);
+        return;
+      }
       switch (walletStatus) {
         case WalletStatus.Disconnected:
           setCurrentView(ModalView.WalletList);
@@ -116,18 +120,7 @@ export const TailwindModal: React.FC<
           break;
       }
     }
-  }, [isOpen, walletStatus, currentWalletName, current?.walletInfo.mode, isMobile]);
-
-  const cancelLogin = useCallback(() => {
-    const pending = pendingLogin.current;
-    pendingLogin.current = undefined;
-    setContinueLogin(undefined);
-    setLoginTarget(undefined);
-    if (pending)
-      void pending.wallet
-        .disconnect()
-        .catch(error => console.error('Wallet disconnect failed:', error));
-  }, []);
+  }, [isOpen, walletStatus, currentWalletName, current?.walletInfo.mode, isMobile, operation]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -135,41 +128,15 @@ export const TailwindModal: React.FC<
       cancelLogin();
     }
   }, [isOpen, cancelLogin]);
-  useEffect(() => () => cancelLogin(), [cancelLogin]);
 
   const startLogin = useCallback(
     (wallet: Web3AuthChainWallet, hint?: string) => {
-      cancelLogin();
       choosingWallet.current = false;
-      const selection = { wallet };
-      pendingLogin.current = selection;
-      setLoginTarget(wallet);
       setQRWallet(undefined);
       setCurrentView(ModalView.Connecting);
-      void wallet
-        .connectFromUser(hint, resume => {
-          if (pendingLogin.current === selection) setContinueLogin(() => resume);
-          return () => {
-            if (pendingLogin.current === selection) setContinueLogin(undefined);
-          };
-        })
-        .catch(error => {
-          if (pendingLogin.current === selection) wallet.setError(error);
-        })
-        .finally(() => {
-          if (pendingLogin.current !== selection) return;
-          pendingLogin.current = undefined;
-          setContinueLogin(undefined);
-          setCurrentView(
-            wallet.isWalletConnected
-              ? ModalView.Connected
-              : wallet.isWalletDisconnected
-                ? ModalView.WalletList
-                : ModalView.Error
-          );
-        });
+      login(wallet, hint);
     },
-    [cancelLogin]
+    [login]
   );
 
   /**
@@ -325,12 +292,12 @@ export const TailwindModal: React.FC<
       const wallet = walletRepo?.getWallet(name);
       if (!wallet) return;
       cancelLogin();
+      choosingWallet.current = true;
 
       // Step 1: Check for Email or SMS. If found, we set the corresponding view & exit.
       if (handleEmailOrSmsIfNeeded(wallet)) {
         return;
       }
-      choosingWallet.current = false;
 
       if (wallet instanceof Web3AuthChainWallet) {
         startLogin(wallet);
@@ -357,6 +324,7 @@ export const TailwindModal: React.FC<
           return;
         }
 
+        choosingWallet.current = false;
         // Step 5: If the wallet is "wallet-connect" style, handle phone vs. desktop flows
         if (wallet?.walletInfo.mode === 'wallet-connect') {
           handleWalletConnectFlow(wallet, name);
@@ -401,7 +369,7 @@ export const TailwindModal: React.FC<
       qrWallet.disconnect();
     }
     if (
-      !pendingLogin.current &&
+      operation.kind !== 'login' &&
       current?.client instanceof Web3AuthClient &&
       current.walletStatus === WalletStatus.Connecting
     ) {
@@ -409,7 +377,7 @@ export const TailwindModal: React.FC<
     }
     cancelLogin();
     setOpen(false);
-  }, [setOpen, qrWallet, current, cancelLogin]);
+  }, [setOpen, qrWallet, current, cancelLogin, operation.kind]);
 
   /**
    * If the user clicks "Back to Wallet List" while a QR code is displayed,
@@ -491,19 +459,13 @@ export const TailwindModal: React.FC<
               onClose={onCloseModal}
               onReturn={onReturnToWalletList}
               disconnect={async () => {
+                if (current instanceof Web3AuthChainWallet) {
+                  logout(current);
+                  return;
+                }
+                onCloseModal();
                 try {
                   await current?.disconnect();
-                  if (
-                    current?.client instanceof Web3AuthClient &&
-                    current.client.logoutResult.kind === 'remote-error'
-                  ) {
-                    current.setState(State.Error);
-                    current.setMessage(
-                      'Disconnected on this device. Remote logout failed; reconnect when your connection is available to finish signing out.'
-                    );
-                    setCurrentView(ModalView.Error);
-                    return;
-                  }
                   await forceCompleteReset();
                 } catch (error) {
                   current?.setState(State.Error);
@@ -520,15 +482,25 @@ export const TailwindModal: React.FC<
             />
           );
 
+        case ModalView.SigningOut:
         case ModalView.Connecting:
           // Decide a tailored message if it's a WalletConnect flow
           let subtitle: string;
-          if (currentWalletData!?.mode === 'wallet-connect') {
+          if (operation.kind === 'logout') {
+            subtitle = 'Disconnected on this device. Finishing remote sign-out…';
+          } else if (currentWalletData!?.mode === 'wallet-connect') {
             subtitle = `Approve ${currentWalletData!.prettyName} connection request on your mobile device.`;
           } else if (current?.client instanceof Web3AuthClient) {
-            subtitle = continueLogin
-              ? 'Your login is ready. Continue to open the sign-in window.'
-              : 'Complete sign-in in the login window. You can cancel to return to the wallet list.';
+            subtitle =
+              operation.kind === 'login'
+                ? {
+                    preparing: 'Preparing sign-in…',
+                    continue: 'Your login is ready. Continue to open the sign-in window.',
+                    interactive:
+                      'Complete sign-in in the login window. You can cancel to return to the wallet list.',
+                    finishing: 'Sign-in completed. Preparing your wallet…',
+                  }[operation.stage.kind]
+                : 'Restoring your saved session…';
           } else {
             subtitle = `Open the ${
               currentWalletData!?.prettyName
@@ -538,17 +510,21 @@ export const TailwindModal: React.FC<
             <Connecting
               onClose={onCloseModal}
               onReturn={() => {
-                if (!pendingLogin.current && current?.client instanceof Web3AuthClient) {
+                if (operation.kind !== 'login' && current?.client instanceof Web3AuthClient) {
                   void current
                     .disconnect()
                     .catch(error => console.error('Wallet disconnect failed:', error));
                 }
                 onReturnToWalletList();
               }}
-              onContinue={continueLogin}
+              onContinue={
+                operation.kind === 'login' && operation.stage.kind === 'continue'
+                  ? operation.stage.resume
+                  : undefined
+              }
               name={currentWalletData?.prettyName!}
               logo={currentWalletData?.logo!.toString() ?? ''}
-              title="Requesting Connection"
+              title={operation.kind === 'logout' ? 'Signing out' : 'Requesting Connection'}
               subtitle={subtitle}
             />
           );
@@ -613,7 +589,9 @@ export const TailwindModal: React.FC<
       currentWalletName,
       startLogin,
       cancelLogin,
-      continueLogin,
+      operation,
+      logout,
+      forceCompleteReset,
     ]
   );
 

@@ -14,8 +14,8 @@ import { Attempt, SessionCoordinator } from './operation';
 import { WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY } from './sdk';
 import {
   LoginCancelledError,
+  type LoginInteraction,
   type LoginRequest,
-  type PopupPrompt,
   type Web3AuthClientOptions,
   asError,
   loginRequest,
@@ -26,28 +26,55 @@ const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
 
 export class Web3AuthChainWallet extends ChainWalletBase {
   readonly #connections = new Set<Attempt>();
-  override disconnect = (sync?: boolean, options?: DisconnectOptions): Promise<void> => {
-    // Revoke the entire chain connection, including callbacks and account reads
-    // after SDK preparation. Late Core updates must not resurrect the selection.
+  readonly #updates = new Set<Attempt>();
+  cancelConnections(): void {
     for (const attempt of this.#connections) attempt.cancel();
-    return this._disconnect(sync, options);
+    this.invalidate();
+  }
+  invalidate(): void {
+    for (const attempt of this.#updates) attempt.cancel();
+    this.offlineSigner = undefined;
+    this.reset();
+  }
+  override disconnect = async (_sync?: boolean, options?: DisconnectOptions): Promise<void> => {
+    // Core's _disconnect resets state and removes current-wallet AFTER remote
+    // logout. Those writes could erase a newer selection. Our local revocation
+    // is synchronous and remote completion has no authority over wallet state.
+    let remote: Promise<void>;
+    if (this.mainWallet instanceof Web3AuthWallet)
+      remote = this.mainWallet.disconnect(false, options);
+    else {
+      this.#clearSavedSelection();
+      this.cancelConnections();
+      remote = this.client?.disconnect?.(options) ?? Promise.resolve();
+    }
+    this.callbacks?.beforeDisconnect?.();
+    await remote;
+    await this.callbacks?.afterDisconnect?.();
   };
 
   // Core's connect is also called by useChain mount effects and sync events.
   // Only this separate UI entry point can carry permission to start OAuth.
-  async connectFromUser(hint?: string, prompt?: PopupPrompt): Promise<void> {
+  async connectFromUser(hint?: string, interaction?: LoginInteraction): Promise<void> {
     if (!(this.mainWallet instanceof Web3AuthWallet))
       throw new Error('Login wallet is unavailable.');
     const request = loginRequest(this.mainWallet.walletInfo.options.loginProvider, hint);
-    return this.#connect({ kind: 'login', request, prompt }, true);
+    return this.#connect({ kind: 'login', request, interaction }, true);
   }
   override connect = (sync?: boolean): Promise<void> => this.#connect({ kind: 'restore' }, sync);
 
   async #connect(
-    intent: { kind: 'restore' } | { kind: 'login'; request: LoginRequest; prompt?: PopupPrompt },
+    intent:
+      | { kind: 'restore' }
+      | { kind: 'login'; request: LoginRequest; interaction?: LoginInteraction },
     sync = false
   ): Promise<void> {
-    if (intent.kind === 'restore' && !this.client && !this.env) return;
+    if (intent.kind === 'restore' && !this.client && !this.env) {
+      // useChain can mount before WalletManager supplies the environment. Keep
+      // the saved selection visible as restoring without starting a second init.
+      if (localStorage.getItem(currentWalletKey) === this.walletName) this.setState(State.Pending);
+      return;
+    }
     const attempt = new Attempt();
     this.#connections.add(attempt);
     try {
@@ -58,9 +85,14 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       if (!this.client) await this.initClient();
       attempt.check();
       if (!(this.client instanceof Web3AuthClient)) throw new Error('Login client is unavailable.');
+      const preparation =
+        intent.kind === 'login'
+          ? this.client.login(intent.request, intent.interaction)
+          : this.client.restore();
       this.setState(State.Pending);
-      if (intent.kind === 'login') await this.client.login(intent.request, intent.prompt);
-      else if ((await this.client.restore()).kind === 'absent') {
+      const result = await preparation;
+      attempt.check();
+      if (result?.kind === 'absent') {
         this.reset();
         this.#clearSavedSelection();
         return;
@@ -70,11 +102,11 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       attempt.check();
       if (sync && this.isWalletConnected) this.emitter?.emit('sync_connect', this.chainName);
     } catch (error) {
-      this.setError(asError(attempt.signal.aborted ? attempt.signal.reason : error));
+      if (!attempt.signal.aborted) this.setError(asError(error));
     } finally {
       this.#connections.delete(attempt);
       if (this.isWalletDisconnected) this.#clearSavedSelection();
-      await this.callbacks?.afterConnect?.();
+      if (!attempt.signal.aborted) await this.callbacks?.afterConnect?.();
     }
   }
 
@@ -92,12 +124,26 @@ export class Web3AuthChainWallet extends ChainWalletBase {
     super.setError(error);
   }
   override async update(options = { connect: true }): Promise<void> {
+    const attempt = new Attempt();
+    this.#updates.add(attempt);
+    this.setState(State.Pending);
+    this.setMessage(undefined);
     try {
-      await super.update(options);
+      const client = this.client;
+      if (!(client instanceof Web3AuthClient)) throw new Error('Login client is unavailable.');
+      if (options.connect) await client.connect(this.chainId);
+      attempt.check();
+      const account = await client.getSimpleAccount(this.chainId);
+      attempt.check();
+      // No await between the ownership check and publication. Core's update
+      // writes current-wallet even on failure, so it cannot be used here.
+      this.setData(account);
+      this.setState(State.Done);
+      localStorage.setItem(currentWalletKey, this.walletName);
+    } catch (error) {
+      if (!attempt.signal.aborted) this.setError(asError(error));
     } finally {
-      // Core saves current-wallet even after a cancelled update. Remove it only
-      // if it still points to us, so an old attempt cannot erase a newer choice.
-      if (this.isWalletDisconnected) this.#clearSavedSelection();
+      this.#updates.delete(attempt);
     }
   }
   override async initOfflineSigner(preferredSignType?: SignType): Promise<void> {
@@ -111,6 +157,7 @@ export class Web3AuthChainWallet extends ChainWalletBase {
 
 export class Web3AuthWallet extends MainWalletBase {
   #restoration?: Promise<boolean>;
+  #restoreAttempt?: Attempt;
   #quietAbsence = false;
   readonly #coordinator: SessionCoordinator;
   readonly #info: WalletInfo;
@@ -141,17 +188,42 @@ export class Web3AuthWallet extends MainWalletBase {
       localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     }
   }
+  override disconnect = async (_sync?: boolean, options?: DisconnectOptions): Promise<void> => {
+    this.#clearSavedSelection();
+    this.#restoreAttempt?.cancel();
+    for (const wallet of this.getChainWalletList(false)) {
+      if (wallet instanceof Web3AuthChainWallet) wallet.cancelConnections();
+    }
+    this.reset();
+    // Reserve logout and revoke signing before yielding to any callback.
+    const remote = this.client?.disconnect?.(options) ?? Promise.resolve();
+    this.callbacks?.beforeDisconnect?.();
+    await remote;
+    await this.callbacks?.afterDisconnect?.();
+  };
+
   restore(): Promise<boolean> {
     const client = this.client;
-    // Failed configuration is already reported by initClient. The optional core
-    // restore hook must not throw or assume that a client was constructed.
     if (!(client instanceof Web3AuthClient)) return Promise.resolve(false);
     if (!this.#restoration) {
-      this.#restoration = client
-        .restore()
+      const attempt = new Attempt();
+      this.#restoreAttempt = attempt;
+      const selection = localStorage.getItem(currentWalletKey);
+      const preparation = client.restore();
+      for (const wallet of [this, ...this.getChainWalletList()]) {
+        wallet.setState(State.Pending);
+        wallet.setMessage(undefined);
+      }
+      this.#restoration = preparation
         .then(result => {
+          attempt.check();
+          if (localStorage.getItem(currentWalletKey) !== selection) {
+            void this.disconnect();
+            return false;
+          }
           if (result.kind === 'absent') {
             this.#clearSavedSelection();
+            for (const wallet of [this, ...this.getChainWalletList(false)]) wallet.reset();
             if (!this.#quietAbsence)
               this.#showError(new Error('Your login session has expired. Please log in again.'));
             return false;
@@ -159,13 +231,13 @@ export class Web3AuthWallet extends MainWalletBase {
           if (
             localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY) ===
             this.walletInfo.options.loginProvider
-          ) {
+          )
             localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
-          }
           return true;
         })
         .catch(error => {
-          if (!(error instanceof LoginCancelledError)) this.#showError(asError(error));
+          if (!attempt.signal.aborted && !(error instanceof LoginCancelledError))
+            this.#showError(asError(error));
           return false;
         });
     }
@@ -200,16 +272,16 @@ export class Web3AuthWallet extends MainWalletBase {
         this.#coordinator,
         () => {
           for (const wallet of this.getChainWalletList(false)) {
-            wallet.offlineSigner = undefined;
-            if (wallet.isWalletConnected) wallet.reset();
+            if (wallet instanceof Web3AuthChainWallet) wallet.invalidate();
           }
-          if (this.isWalletConnected) this.reset();
+          this.reset();
         }
       )
     );
     if (localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY) !== options.loginProvider) return;
     const callback = getHashQueryParams();
     if (callback.error) {
+      getHashQueryParams(true);
       localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
       this.#showError(new Error('Login was not completed. Please try again.'));
       return;
@@ -222,6 +294,5 @@ export class Web3AuthWallet extends MainWalletBase {
   override async update(): Promise<void> {
     // A sync_connect event may finish after its originating login was cancelled.
     if (this.client instanceof Web3AuthClient && this.client.ready) await super.update();
-    else this.#clearSavedSelection();
   }
 }
