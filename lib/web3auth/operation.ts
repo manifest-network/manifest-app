@@ -56,6 +56,9 @@ export class UnsettledSessionError extends Error {
     readonly settled: Promise<unknown>
   ) {
     super(message);
+    // Ownership may be inspected by direct callers as well as a coordinator.
+    // Observe rejection now; callers still receive the original settled promise.
+    void settled.catch(() => {});
   }
 }
 
@@ -122,7 +125,6 @@ export class SessionCoordinator {
       return result;
     } catch (error) {
       if (error instanceof UnsettledSessionError) unsettled = error;
-      attempt.check();
       throw error;
     } finally {
       if (unsettled) {

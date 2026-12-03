@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
-import { type LoginPhase, asError } from '@/lib/web3auth/types';
+import { type LoginPhase, asError, logoutFailureMessage } from '@/lib/web3auth/types';
 
 type LoginStage = { kind: LoginPhase } | { kind: 'continue'; resume: () => void };
 type Operation = { kind: 'login' | 'logout'; wallet: Web3AuthChainWallet };
@@ -72,9 +72,7 @@ export function useWeb3AuthOperation() {
             wallet.client instanceof Web3AuthClient &&
             wallet.client.logoutResult.kind === 'remote-error'
           )
-            wallet.setError(
-              new Error(`Disconnected on this device. ${wallet.client.logoutResult.error.message}`)
-            );
+            wallet.setError(new Error(logoutFailureMessage(wallet.client.logoutResult)));
         })
         .catch(error => {
           console.error('Wallet disconnect failed:', error);

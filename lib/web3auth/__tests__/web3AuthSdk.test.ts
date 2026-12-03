@@ -1,5 +1,6 @@
 import { web3AuthWalletInfo } from '@cosmos-kit/web3auth/esm/extension/registry';
-import { Auth } from '@web3auth/auth';
+import FakeTimers from '@sinonjs/fake-timers';
+import { Auth, UX_MODE } from '@web3auth/auth';
 import {
   type AuthConnectorType,
   CHAIN_NAMESPACES,
@@ -10,22 +11,49 @@ import {
   type ProjectConfig,
   WEB3AUTH_NETWORK,
   WEB3AUTH_STATE_STORAGE_KEY,
+  WalletInitializationError,
   Web3AuthNoModal,
   authConnector,
 } from '@web3auth/no-modal';
+import WsEmbed from '@web3auth/ws-embed';
 import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 
 import { Web3AuthClient } from '@/lib/web3auth/client';
-import { Attempt, SessionCoordinator, withTimeout } from '@/lib/web3auth/operation';
 import {
-  loginBrowserSession,
+  Attempt,
+  SessionCoordinator,
+  UnsettledSessionError,
+  withTimeout,
+} from '@/lib/web3auth/operation';
+import {
+  loginBrowserSession as consumeLogin,
+  restoreBrowserSession as consumeRestore,
   logoutBrowserSession,
   logoutKey,
-  restoreBrowserSession,
 } from '@/lib/web3auth/sdk';
 import { loginRequest } from '@/lib/web3auth/types';
 import { Web3AuthWallet } from '@/lib/web3auth/wallet';
 import { clearAllMocks, mockModule } from '@/tests/mock';
+
+const snapshot = async (session: import('@/lib/web3auth/sdk').AuthorizedSession) => ({
+  provider: session.provider,
+  userInfo: session.userInfo,
+});
+const loginBrowserSession = (
+  mobile: boolean,
+  options: import('@/lib/web3auth/types').Web3AuthClientOptions,
+  request: import('@/lib/web3auth/types').LoginRequest,
+  attempt: Attempt,
+  prompt?: import('@/lib/web3auth/types').PopupPrompt
+) => consumeLogin(mobile, options, request, attempt, snapshot, prompt);
+const restoreBrowserSession = async (
+  mobile: boolean,
+  options: import('@/lib/web3auth/types').Web3AuthClientOptions,
+  attempt: Attempt
+) => {
+  const result = await consumeRestore(mobile, options, attempt, snapshot);
+  return result.kind === 'absent' ? result : { kind: 'present' as const, session: result.value };
+};
 
 // Use the installed SDK's connector, provider, event forwarding and logout.
 // Replace remote authentication and /v1/user with controlled session responses.
@@ -40,7 +68,8 @@ class SessionSDK extends Web3AuthNoModal {
 
   constructor(
     connectOnly = false,
-    chainNamespace: (typeof CHAIN_NAMESPACES)[keyof typeof CHAIN_NAMESPACES] = CHAIN_NAMESPACES.OTHER
+    chainNamespace: (typeof CHAIN_NAMESPACES)[keyof typeof CHAIN_NAMESPACES] = CHAIN_NAMESPACES.OTHER,
+    redirect = false
   ) {
     const chain = {
       chainNamespace,
@@ -58,6 +87,7 @@ class SessionSDK extends Web3AuthNoModal {
         clientId: 'test-client',
         web3AuthNetwork: WEB3AUTH_NETWORK.SAPPHIRE_DEVNET,
         disableAnalytics: true,
+        uiConfig: { uxMode: redirect ? UX_MODE.REDIRECT : UX_MODE.POPUP },
         initialAuthenticationMode: connectOnly
           ? CONNECTOR_INITIAL_AUTHENTICATION_MODE.CONNECT_ONLY
           : CONNECTOR_INITIAL_AUTHENTICATION_MODE.CONNECT_AND_SIGN,
@@ -106,8 +136,10 @@ class SessionSDK extends Web3AuthNoModal {
     this.announceAuth();
     await this.setupConnector(this.auth);
     // no-modal.init emits READY even when setupConnector swallowed init failure.
-    this.status = CONNECTOR_STATUS.READY;
-    this.emit(CONNECTOR_EVENTS.READY);
+    if (this.status === CONNECTOR_STATUS.NOT_READY) {
+      this.status = CONNECTOR_STATUS.READY;
+      this.emit(CONNECTOR_EVENTS.READY);
+    }
   }
 
   async initExpiredSession() {
@@ -160,6 +192,183 @@ afterEach(() => {
 });
 
 describe('installed Web3Auth v11 session lifecycle', () => {
+  test('a deadline preserves the real consumed redirect callback until late iframe success is saved', async () => {
+    const settings = (
+      window as unknown as { happyDOM: { settings: { disableIframePageLoading: boolean } } }
+    ).happyDOM.settings;
+    const iframeLoading = settings.disableIframePageLoading;
+    settings.disableIframePageLoading = true;
+    // happy-dom reports disabled navigation; remote documents are simulated below.
+    spyOn(console, 'error').mockImplementation(() => {});
+    const url = window.location.href;
+    window.location.href =
+      'https://wallet.test/?b64Params=' +
+      Buffer.from(
+        JSON.stringify({
+          nonce: 'callback-nonce',
+          loginParams: JSON.stringify({ authConnection: 'google' }),
+        })
+      ).toString('base64url');
+    const clock = FakeTimers.install({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const flush = async () => {
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+    };
+    const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+    // Only replace the remote token-refresh response. Auth.init, AuthProvider,
+    // URL consumption, iframe messages and token storage are the installed SDK.
+    for (const AuthClass of authClasses)
+      spyOn(AuthClass.prototype, 'refreshSession').mockImplementation(async function (this: Auth) {
+        Object.assign(this.state, {
+          sessionId: await this.authSessionManager.getSessionId(),
+          privKey: '01'.repeat(32),
+          userInfo: { authConnection: 'google', userId: 'late-user' },
+        });
+      });
+    const sdk = new SessionSDK(true, CHAIN_NAMESPACES.OTHER, true);
+    sdk.userResponse.resolve([]);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
+    const cleanup = spyOn(sdk, 'cleanup');
+    const create = jest.fn(() => sdk);
+    mockModule('@web3auth/modal', () => ({ Web3Auth: create }));
+    const options = {
+      loginProvider: 'google' as const,
+      client: sdk.coreOptions,
+      promptSign: async () => true,
+    };
+    const coordinator = new SessionCoordinator();
+    const owner = { dispose() {} };
+    const restore = coordinator
+      .prepare(owner, 'restore', new Attempt(), attempt =>
+        consumeRestore(false, options, attempt, async () => {
+          throw new Error('Late authorization must not be published');
+        })
+      )
+      .catch(error => error as Error);
+    try {
+      await flush();
+      const iframe = document.querySelector<HTMLIFrameElement>('iframe[id^="auth-iframe-"]')!;
+      expect(iframe).not.toBeNull();
+      // The iframe's remote document is simulated, not fetched by happy-dom.
+      Object.defineProperty(iframe, 'contentWindow', {
+        configurable: true,
+        value: { postMessage: jest.fn() },
+      });
+      expect(window.location.search).toBe('');
+      const iframeURL = new URL(iframe.src);
+      const nonce = new URLSearchParams(iframeURL.hash.slice(1)).get('nonce');
+      const message = (type: string, data?: unknown) =>
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: iframeURL.origin,
+            data: { type, nonce, data },
+          })
+        );
+      message('setup_complete');
+      await flush();
+      clock.tick(60000);
+      const error = await restore;
+      expect(error).toBeInstanceOf(UnsettledSessionError);
+      expect(cleanup).not.toHaveBeenCalled();
+      expect(iframe.isConnected).toBe(true);
+      const competing = jest.fn(async () => {});
+      await expect(
+        coordinator.prepare({ dispose() {} }, 'login', new Attempt(), competing)
+      ).rejects.toThrow('Login timed out');
+      expect(competing).not.toHaveBeenCalled();
+      message('login_success', {
+        sessionId: 'a1'.repeat(32),
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        idToken: 'id',
+      });
+      await flush();
+      if (!(error instanceof UnsettledSessionError)) throw error;
+      clock.uninstall();
+      await withTimeout(error.settled, 1000, 'Late callback did not settle');
+      await flush();
+      expect(sdk.auth.authInstance?.sessionId).toBe('0x' + 'a1'.repeat(32));
+      expect(await sdk.auth.authInstance!.authSessionManager.getSessionId()).toBe(
+        '0x' + 'a1'.repeat(32)
+      );
+      expect(iframe.isConnected).toBe(false);
+      expect(cleanup).toHaveBeenCalled();
+      await coordinator.prepare(owner, 'restore', new Attempt(), competing);
+      expect(competing).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.uninstall();
+      settings.disableIframePageLoading = iframeLoading;
+      window.location.href = url;
+      await sdk.cleanup();
+      // Isolate the real storage adapter from subsequent SDK tests.
+      await sdk.auth.authInstance?.authSessionManager.clearSessionData();
+    }
+  });
+
+  test.each(['metadata', 'iframe-ready'] as const)(
+    'real wallet iframe cleanup revokes initialization during %s',
+    async stage => {
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.href = 'https://wallet.test/deferred-icon.png';
+      document.head.appendChild(icon);
+      let pendingImage: HTMLImageElement | undefined;
+      const create = document.createElement.bind(document);
+      spyOn(document, 'createElement').mockImplementation(
+        (...args: Parameters<typeof document.createElement>) => {
+          const element = create(...args);
+          if (args[0] === 'img') pendingImage = element as HTMLImageElement;
+          return element;
+        }
+      );
+      const sdk = new SessionSDK(true, CHAIN_NAMESPACES.EIP155);
+      const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+      for (const AuthClass of authClasses)
+        spyOn(AuthClass.prototype, 'init').mockResolvedValue(undefined);
+      // Preserve real WsEmbed, including its metadata wait and message listener.
+      mockModule('@web3auth/ws-embed', () => ({ default: WsEmbed }));
+      spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
+      const cleanup = spyOn(sdk, 'cleanup');
+      const held = Promise.withResolvers<void>();
+      // Hold SDK readiness while the actual connector creates its iframe resources.
+      spyOn(sdk, 'init').mockImplementation(async () => {
+        await sdk.initWithSwallowedConnectorError();
+        await held.promise;
+      });
+      mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+      const options = {
+        loginProvider: 'google' as const,
+        client: sdk.coreOptions,
+        promptSign: async () => true,
+      };
+      const restore = restoreBrowserSession(false, options, new Attempt());
+      const flush = async () => {
+        for (let i = 0; i < 100; i++) await Promise.resolve();
+      };
+      try {
+        await flush();
+        expect(pendingImage).toBeDefined();
+        if (stage === 'iframe-ready') {
+          pendingImage!.dispatchEvent(new Event('load'));
+          await flush();
+          expect(document.querySelector('iframe[id^="walletIframe-"]')).not.toBeNull();
+        }
+        held.resolve();
+        expect(await restore).toEqual({ kind: 'absent' });
+        await flush();
+        expect(cleanup).toHaveBeenCalled();
+        if (stage === 'metadata') pendingImage!.dispatchEvent(new Event('load'));
+        await flush();
+        expect(document.querySelector('iframe[id^="walletIframe-"]')).toBeNull();
+        expect(sdk.auth.wsEmbed?.isInitialized).toBe(false);
+      } finally {
+        held.resolve();
+        pendingImage?.dispatchEvent(new Event('load'));
+        icon.remove();
+        await sdk.cleanup();
+      }
+    }
+  );
+
   test('another connector cannot declare an announced but not yet started Auth connector ready', async () => {
     const sdk = new SessionSDK(true);
     const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
@@ -223,7 +432,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
     }
   });
 
-  test.each(['healthy', 'failed', 'cancelled'] as const)(
+  test.each(['healthy', 'failed', 'cancelled', 'external-error'] as const)(
     'an early SDK READY with %s Auth init preserves ownership and releases its iframe',
     async outcome => {
       const initialization = Promise.withResolvers<void>();
@@ -280,7 +489,17 @@ describe('installed Web3Auth v11 session lifecycle', () => {
           expect(((await result) as Error).message).toBe('Login cancelled.');
           initialization.resolve();
         } else if (outcome === 'failed') initialization.reject(new Error('Auth unavailable'));
-        else initialization.resolve();
+        else if (outcome === 'external-error') {
+          sdk.emit(
+            CONNECTOR_EVENTS.ERRORED,
+            new WalletInitializationError(5003, 'Another connector failed'),
+            'no-modal'
+          );
+          for (let i = 0; i < 20; i++) await Promise.resolve();
+          expect(settled).toBe(false);
+          expect(iframe.isConnected).toBe(true);
+          initialization.resolve();
+        } else initialization.resolve();
         const restored = await withTimeout(result, 1000, 'Restore did not settle');
         if (outcome === 'healthy') expect(restored).toEqual({ kind: 'absent' });
         else expect(restored).toBeInstanceOf(Error);
@@ -350,7 +569,7 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       expect(oauth).toHaveBeenCalledTimes(1);
       resume();
       const session = await login;
-      expect<unknown>(session.sdk).toBe(sdk);
+      expect<unknown>(session.provider).toBe(sdk.connection?.ethereumProvider);
       expect(create).toHaveBeenCalledTimes(1);
       expect(oauth).toHaveBeenCalledTimes(2);
     } finally {

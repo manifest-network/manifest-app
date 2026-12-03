@@ -26,13 +26,54 @@ updates:
         patterns: ['tailwindcss', '@tailwindcss/postcss']
       skip-go:
         patterns: ['@skip-go/client', '@skip-go/widget']
-    # next 16 is a deliberate hold: it fails the build and needs its own migration.
     ignore:
       # Upgrade Web3Auth, the pinned signing worker, and the core restore hook
       # together; validate the application's lifecycle contract on each upgrade.
+      # Hold version updates only: security fixes must still be proposed for review.
       - dependency-name: '@web3auth/*'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: '@cosmos-kit/web3auth'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
       - dependency-name: '@cosmos-kit/core'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      # These depend on core and must not introduce an unpatched second copy.
+      - dependency-name: '@cosmos-kit/react'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      - dependency-name: '@cosmos-kit/ledger'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      - dependency-name: 'cosmos-kit'
+        update-types:
+          [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+            'version-update:semver-patch',
+          ]
+      # next 16 is a deliberate hold: it fails the build and needs its own migration.
       - dependency-name: 'next'
         update-types: ['version-update:semver-major']
       - dependency-name: 'eslint-config-next'

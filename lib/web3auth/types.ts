@@ -42,7 +42,19 @@ export type RestoreResult = { readonly kind: 'restored' } | { readonly kind: 'ab
 export type LogoutResult =
   | { readonly kind: 'disconnected' }
   | { readonly kind: 'cancelled' }
-  | { readonly kind: 'remote-error'; readonly error: Error };
+  | {
+      readonly kind: 'remote-error';
+      readonly error: Error;
+      readonly recovery: 'retry' | 'wait-or-reload';
+    };
+
+export function logoutFailureMessage(
+  result: Extract<LogoutResult, { kind: 'remote-error' }>
+): string {
+  return result.recovery === 'wait-or-reload'
+    ? 'Disconnected on this device. Remote sign-out is still pending. Please wait and retry, or reload this page before signing in.'
+    : 'Disconnected on this device. Remote sign-out could not finish. Reconnect to finish signing out before signing in again.';
+}
 
 // The UI presents this one-shot continuation and returns a way to dismiss it.
 // It never receives the SDK or authority to publish an authenticated session.

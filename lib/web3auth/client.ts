@@ -4,6 +4,7 @@ import { makeADR36AminoSignDoc } from '@keplr-wallet/cosmos';
 
 import { Attempt, SessionCoordinator, UnsettledSessionError } from './operation';
 import {
+  type AuthorizedSession,
   WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY,
   loginBrowserSession,
   logoutBrowserSession,
@@ -92,45 +93,36 @@ export class Web3AuthClient implements WalletClient {
     this.dispose();
     const attempt = new Attempt(intent.kind === 'login' ? intent.interaction?.onPhase : undefined);
     const task = this.#coordinator
-      .prepare(this, intent.kind, attempt, async attempt => {
+      .prepare<RestoreResult>(this, intent.kind, attempt, async attempt => {
         this.#disconnectTask = undefined;
-        const result =
-          intent.kind === 'restore'
-            ? await restoreBrowserSession(this.env.device === 'mobile', this.#options, attempt)
-            : {
-                kind: 'present' as const,
-                session: await loginBrowserSession(
-                  this.env.device === 'mobile',
-                  this.#options,
-                  intent.request,
-                  attempt,
-                  intent.interaction?.prompt
-                ),
-              };
-        if (result.kind === 'absent') return { kind: 'absent' as const };
-        let signing: SigningSession | undefined;
-        try {
-          signing = await SigningSession.prepare(result.session, attempt, this.#options.promptSign);
-          // No await between this check and publication: cancellation cannot
-          // interleave with the sole transition that grants signing capability.
-          attempt.check();
-          this.#state = { kind: 'ready', intent, signing };
-          return { kind: 'restored' as const };
-        } catch (error) {
-          signing?.dispose();
-          if (attempt.signal.aborted) {
-            try {
-              await result.session.logout();
-            } catch (logoutError) {
-              this.#logout = { kind: 'remote-error', error: asError(logoutError) };
-              if (logoutError instanceof UnsettledSessionError) throw logoutError;
-            }
-            throw new LoginCancelledError();
+        const consume = async (session: AuthorizedSession) => {
+          const signing = await SigningSession.prepare(session, attempt, this.#options.promptSign);
+          try {
+            attempt.check();
+            this.#state = { kind: 'ready', intent, signing };
+          } catch (error) {
+            signing.dispose();
+            throw error;
           }
-          throw error;
-        } finally {
-          result.session.dispose();
+        };
+        if (intent.kind === 'restore') {
+          const result = await restoreBrowserSession(
+            this.env.device === 'mobile',
+            this.#options,
+            attempt,
+            consume
+          );
+          return { kind: result.kind === 'absent' ? 'absent' : 'restored' };
         }
+        await loginBrowserSession(
+          this.env.device === 'mobile',
+          this.#options,
+          intent.request,
+          attempt,
+          consume,
+          intent.interaction?.prompt
+        );
+        return { kind: 'restored' as const };
       })
       .finally(() => {
         if (this.#state.kind === 'preparing' && this.#state.task === task)
@@ -152,25 +144,39 @@ export class Web3AuthClient implements WalletClient {
     // Cosmos Kit can disconnect several chains of the same wallet concurrently.
     // All callers share one logout; none can abort another caller's logout.
     const ownedElsewhere = this.#coordinator.belongsToAnother(this);
-    const pending = this.#state.kind === 'preparing' ? this.#state.attempt : undefined;
-    pending?.cancel();
+    const pending = this.#state.kind === 'preparing' ? this.#state : undefined;
+    pending?.attempt.cancel();
     this.dispose();
     if (this.#disconnectTask) return this.#disconnectTask;
     if (ownedElsewhere) return Promise.resolve();
     localStorage.setItem(logoutKey(this.#options), 'true');
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     this.#logout = pending ? { kind: 'cancelled' } : { kind: 'disconnected' };
-    const task = this.#coordinator.logout(this, attempt =>
-      logoutBrowserSession(this.env.device === 'mobile', this.#options, attempt)
-    );
+    // A cancelled preparation already owns its browser scope and cleanup.
+    // Observe that work; only an explicit disconnect of an idle/ready client
+    // needs a fresh SDK to clear the persisted session.
+    const task = pending
+      ? pending.task.then(
+          () => {},
+          async error => {
+            if (error instanceof UnsettledSessionError) await error.settled;
+            else if (!(error instanceof LoginCancelledError)) throw error;
+          }
+        )
+      : this.#coordinator.logout(this, attempt =>
+          logoutBrowserSession(this.env.device === 'mobile', this.#options, attempt)
+        );
     const disconnect = task.catch(error => {
-      this.#logout = { kind: 'remote-error', error: asError(error) };
+      this.#logout = {
+        kind: 'remote-error',
+        error: asError(error),
+        recovery: error instanceof UnsettledSessionError ? 'wait-or-reload' : 'retry',
+      };
       if (this.#disconnectTask === disconnect) this.#disconnectTask = undefined;
       console.error('Remote wallet logout failed:', asError(error).message);
     });
     this.#disconnectTask = disconnect;
-    // A cancelled popup still owns its eventual result. Cleanup is queued now,
-    // including when cancellation happened before an old Auth session was read.
+    // Local revocation is immediate; background cleanup retains session ownership.
     return pending ? Promise.resolve() : this.#disconnectTask;
   }
 

@@ -4,9 +4,16 @@ import type { IProvider, Web3Auth } from '@web3auth/modal';
 import type { Web3AuthOperationView } from '@/components/react/useWeb3AuthOperation';
 import type { Web3AuthClient } from '@/lib/web3auth/client';
 import { Attempt, UnsettledSessionError } from '@/lib/web3auth/operation';
-import { AuthorizedSession, type UserInfo } from '@/lib/web3auth/sdk';
+import type { SdkResources } from '@/lib/web3auth/resources';
+import { AuthorizedSession, type UserInfo, loginBrowserSession } from '@/lib/web3auth/sdk';
 import { SigningSession } from '@/lib/web3auth/signing';
-import { type LoginRequest, type RestoreResult, loginRequest } from '@/lib/web3auth/types';
+import {
+  type LoginRequest,
+  type LogoutResult,
+  type RestoreResult,
+  type Web3AuthClientOptions,
+  loginRequest,
+} from '@/lib/web3auth/types';
 import type { Web3AuthChainWallet } from '@/lib/web3auth/wallet';
 
 declare const sdk: Web3Auth;
@@ -34,13 +41,13 @@ const uncheckedHint: LoginRequest = {
 // @ts-expect-error A raw SDK may be READY or CONNECTING; it is not signing authority.
 SigningSession.prepare(sdk, new Attempt(), async () => true);
 // @ts-expect-error Authorization capabilities cannot be directly constructed.
-new AuthorizedSession(sdk, provider, userInfo);
+new AuthorizedSession(provider, userInfo);
 // @ts-expect-error Authorization must retain a resource owner for SDK cleanup.
 AuthorizedSession.from(sdk);
 // @ts-expect-error An unsettled mutation must carry the work that still owns the session.
 new UnsettledSessionError('Remote cleanup is pending');
 // @ts-expect-error Matching public fields cannot forge the authorization capability.
-const forged: AuthorizedSession = { sdk, provider, userInfo, async logout() {} };
+const forged: AuthorizedSession = { provider, userInfo };
 // @ts-expect-error Absence is an outcome, not a session containing a provider.
 restored.provider;
 
@@ -61,3 +68,26 @@ const missingContinuation: Web3AuthOperationView = {
   stage: { kind: 'continue' },
 };
 void [logoutWithContinue, missingContinuation];
+
+declare const options: Web3AuthClientOptions;
+// @ts-expect-error Browser authorization requires a scoped consumer.
+loginBrowserSession(false, options, loginRequest('google'), new Attempt());
+declare const authorized: AuthorizedSession;
+// @ts-expect-error Signing consumers cannot dispose resources owned by the scope.
+authorized.dispose();
+// @ts-expect-error Signing consumers cannot independently mutate the browser session.
+authorized.logout();
+
+// @ts-expect-error Signing consumers receive no raw SDK/session-mutation authority.
+authorized.sdk;
+
+declare const resources: SdkResources;
+// @ts-expect-error Mutation ownership must be acquired before work starts.
+resources.clearSession(Promise.resolve());
+
+// @ts-expect-error A logout failure must select contextual recovery, not expose raw SDK prose.
+const unclassifiedLogout: LogoutResult = {
+  kind: 'remote-error',
+  error: new Error('Login timed out'),
+};
+void unclassifiedLogout;

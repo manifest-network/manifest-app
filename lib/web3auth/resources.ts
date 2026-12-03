@@ -6,11 +6,16 @@ import {
   Web3Auth,
 } from '@web3auth/modal';
 
+import { UnsettledSessionError, withTimeout } from './operation';
+
+// Upstream HTTP logout itself has a 60-second timeout; allow it to settle first.
+export const LOGOUT_TIMEOUT_MS = 75000;
+
 // The SDK returns from init before connector initialization finishes. Observe
 // that public boundary so late connector work still belongs to this scope.
 export class SdkResources {
   #disposed = false;
-  #mutation?: Promise<unknown>;
+  #mutation?: { settled: Promise<void>; observed: Promise<void> };
   readonly #connectors = new Map<IConnector<unknown>, 'waiting' | 'initializing' | 'settled'>();
   onChange = () => {};
 
@@ -45,9 +50,26 @@ export class SdkResources {
     }
   };
 
-  mutation<T>(task: Promise<T>): Promise<T> {
-    this.#mutation = task;
-    return task;
+  // Starting work is deferred until this scope has granted mutation ownership.
+  // Repeated cancellation/logout shares both the mutation and its deadline.
+  clearSession(start: () => Promise<void>): Promise<void> {
+    if (this.#mutation) return this.#mutation.observed;
+    const settled = Promise.resolve().then(start);
+    const message =
+      'Remote logout is still pending. Please wait and retry, or reload this page before signing in.';
+    const observed = withTimeout(
+      settled,
+      LOGOUT_TIMEOUT_MS,
+      message,
+      () => new UnsettledSessionError(message, settled)
+    );
+    const mutation = { settled, observed };
+    this.#mutation = mutation;
+    const release = () => {
+      if (this.#mutation === mutation) this.#mutation = undefined;
+    };
+    void settled.then(release, release);
+    return observed;
   }
 
   dispose(): void {
@@ -57,7 +79,7 @@ export class SdkResources {
     // Logout may still need its Auth/iframe objects after a deadline. Cleanup
     // releases resources, never logs out or modifies the stored Auth session.
     if (this.#mutation)
-      void this.#mutation.then(
+      void this.#mutation.settled.then(
         () => this.#cleanup(),
         () => this.#cleanup()
       );

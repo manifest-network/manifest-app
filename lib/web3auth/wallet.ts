@@ -27,8 +27,8 @@ const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
 export class Web3AuthChainWallet extends ChainWalletBase {
   readonly #connections = new Set<Attempt>();
   readonly #updates = new Set<Attempt>();
-  finishRestoring(): void {
-    if (!this.#connections.size && !this.#updates.size && this.isWalletConnecting) this.reset();
+  async finishRestoring(): Promise<void> {
+    if (!this.#connections.size && !this.#updates.size) await this.update();
   }
   cancelConnections(): void {
     for (const attempt of this.#connections) attempt.cancel();
@@ -220,7 +220,7 @@ export class Web3AuthWallet extends MainWalletBase {
         wallet.setMessage(undefined);
       }
       this.#restoration = preparation
-        .then(result => {
+        .then(async result => {
           attempt.check();
           const selection = localStorage.getItem(currentWalletKey);
           if (selection && selection !== this.walletName) {
@@ -239,12 +239,15 @@ export class Web3AuthWallet extends MainWalletBase {
             this.walletInfo.options.loginProvider
           )
             localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
-          // Core reconnects only chains recorded in its saved accounts. Clear
-          // our temporary restoration state for active chains without a record;
-          // their own connect/update owns any subsequent Pending state.
-          for (const wallet of this.getChainWalletList()) {
-            if (wallet instanceof Web3AuthChainWallet) wallet.finishRestoring();
-          }
+          // Core only reconnects saved account records. An active chain may be
+          // new or have a changed chain ID; publish its account through the same
+          // cancellable update boundary instead of leaving it disconnected.
+          await Promise.all(
+            this.getChainWalletList().map(wallet =>
+              wallet instanceof Web3AuthChainWallet ? wallet.finishRestoring() : undefined
+            )
+          );
+          attempt.check();
           return true;
         })
         .catch(error => {

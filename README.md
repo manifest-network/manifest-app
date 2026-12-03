@@ -28,25 +28,29 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 
 Social login uses Web3Auth Modal v11 through the application-owned TypeScript adapter in
 `lib/web3auth/`. `@cosmos-kit/web3auth` supplies its signing worker, encrypted worker
-transport, and Cosmos signer. Two small Bun patches add the Cosmos Kit core `restore()` hook
-and replace the signer's timestamp request IDs with a counter shared across chains. The adapter keeps Cosmos Kit mount and sync connections silent;
+transport, and Cosmos signer. Bun patches add the Cosmos Kit core `restore()` hook,
+replace timestamp signer request IDs with a counter shared across chains, and revoke
+wallet-services iframe initialization when cleanup occurs during metadata loading. The adapter keeps Cosmos Kit mount and sync connections silent;
 only the modal calls `connectFromUser()`, which supplies a typed login request.
 
 The lifecycle contract is explicit:
 
-| Operation      | Owner and outcome                                                                                                                                                                                                                            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Restore        | Never opens OAuth. Returns `restored` or `absent`; surfaced initialization/transport failures remain errors. An upstream refresh failure can clear the Auth session (see below).                                                             |
-| Login          | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                                     |
-| Cancel         | Immediately invalidates local signing. An open popup keeps ownership until the SDK settles; late success is logged out. A pending redirect reloads the document to discard the abandoned SDK.                                                |
-| Disconnect     | Clears local selection, pending publication, and signing before remote I/O; remote completion cannot reset a newer selection. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session. |
-| Change account | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP.            |
+| Operation       | Owner and outcome                                                                                                                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Restore         | Never opens OAuth. Returns `restored` or `absent`; surfaced initialization/transport failures remain errors. An upstream refresh failure can clear the Auth session (see below).                                                             |
+| Login           | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                                     |
+| Dismiss restore | Hides progress only; the saved-session restore continues. Back explicitly cancels it.                                                                                                                                                        |
+| Cancel          | Immediately invalidates local signing. An open popup keeps ownership until the SDK settles; late success is logged out. A pending redirect reloads the document to discard the abandoned SDK.                                                |
+| Disconnect      | Clears local selection, pending publication, and signing before remote I/O; remote completion cannot reset a newer selection. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session. |
+| Change account  | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP.            |
 
 The client state is a discriminated union: only `ready` owns a `SigningSession`. Worker keys and
 ownership use JavaScript `#private` fields, retaining runtime privacy as well as compile-time
 checks. Only an
 `AuthorizedSession`, constructed after validating the SDK state and provider, can prepare a
-worker. The app explicitly retains connect-only mode; the SDK boundary also supports the v11
+worker. A scoped consumer receives only the provider and profile, with no raw SDK, logout, or
+disposal authority. One browser-session scope owns initialization, authentication, worker
+handoff, cancellation cleanup, and disposal on every exit. The app explicitly retains connect-only mode; the SDK boundary also supports the v11
 default by waiting for `AUTHORIZED`. Initialization is bounded at 60 seconds and worker
 handshakes at ten seconds. Human interaction has no application deadline. Cancelling a popup
 cannot close every provider's window; close that window before starting another sign-in.
@@ -60,16 +64,24 @@ Continue button opens the popup directly from a fresh click; cancelling revokes 
 An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration reports that the user must sign in again; SDK cached-connector clearing means reload alone need not rehydrate it. Login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
 
-Remote session clearing has a 60-second deadline in both login and logout. The SDK cannot abort
+Remote session clearing has a 75-second observation deadline (longer than the SDK HTTP
+timeout of 60 seconds) in both login and logout. The SDK cannot abort
 logout and can clear shared storage after its network request returns, so a timeout carries its
 outstanding promise into the coordinator's `draining` state. Queued and subsequent logins fail
 with a wait/reload message instead of hanging or racing that mutation. Once it settles, login
 can be retried without reloading. Failed logout can also be retried and is logged even after
-the modal closes. Cancelling a replacement login schedules cleanup of the old stored session.
+the modal closes. Cancelling a preparation clears its stored or late-arriving session through
+the same SDK scope; it never initializes another SDK just to discover what was cancelled.
 
-SDK resources belong to an explicit scope, released after worker handoff, absence, failed or
-cancelled initialization, and logout. Cleanup retains connector references until iframe teardown;
-late connector initialization triggers cleanup again. Auth initialization is observed separately
+A 60-second initialization deadline stops observation, not the SDK. The scope keeps Auth
+alive to save a consumed redirect callback, and the coordinator retains ownership until
+initialization settles. A late result cannot publish a signer. Cancellation and an explicit
+sign-out retain their intent to clear that result before releasing ownership. A permanently stalled operation requires a reload.
+
+SDK resources belong to an explicit scope, released after worker handoff, absence, settled
+initialization failure/cancellation, and logout. Cleanup retains connector references until iframe teardown;
+late connector initialization triggers cleanup again. The pinned wallet-services patch revokes
+pending metadata and message continuations so cleanup cannot be undone by a late iframe append. Auth initialization is observed separately
 from SDK READY, which another connector can emit early. Private-key reads and worker handshakes
 race local cancellation; a late response cannot grant signing authority. Both wallet controls
 open the modal during restoration so the user can cancel or choose another wallet.
@@ -85,8 +97,13 @@ tests. CI runs both. Real `ChainProvider`, `useChain`, repository, and modal tes
 
 Upstream limitation: Auth v11 clears its session when token refresh fails, including some network failures. Once it has removed that session, the adapter cannot distinguish the cause from expiry and may report absence. Failures that the SDK surfaces without removing its session remain visible and preserve the saved selection.
 
-Dependabot ignores `@web3auth/*`, `@cosmos-kit/web3auth`, and `@cosmos-kit/core`: update their
-pins and both patches together, then validate the lifecycle and browser flows.
+Dependabot holds version updates for Web3Auth and its Cosmos Kit dependency family; update
+the pins and all three patches together, then validate lifecycle and browser flows. The
+`update-types` holds leave security update proposals enabled
+([GitHub configuration reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-ignore)).
+
+The coordinator serializes operations within one tab. Simultaneous authentication changes in
+multiple tabs still share SDK storage and require separate browser validation.
 
 Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection configuration
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs

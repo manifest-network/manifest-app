@@ -362,22 +362,16 @@ export const TailwindModal: React.FC<
 
   /**
    * Called whenever the user closes the modal.
-   * If there's a wallet in "Connecting" state, we want to disconnect it before closing.
+   * Only a login started by this view is cancelled. Silent restoration belongs
+   * to the wallet, so dismissing its progress does not sign the user out.
    */
   const onCloseModal = useCallback(() => {
     if (qrWallet?.walletStatus === WalletStatus.Connecting) {
       qrWallet.disconnect();
     }
-    if (
-      operation.kind !== 'login' &&
-      current?.client instanceof Web3AuthClient &&
-      current.walletStatus === WalletStatus.Connecting
-    ) {
-      void current.disconnect().catch(error => console.error('Wallet disconnect failed:', error));
-    }
     cancelLogin();
     setOpen(false);
-  }, [setOpen, qrWallet, current, cancelLogin, operation.kind]);
+  }, [setOpen, qrWallet, cancelLogin]);
 
   /**
    * If the user clicks "Back to Wallet List" while a QR code is displayed,
@@ -385,6 +379,13 @@ export const TailwindModal: React.FC<
    * and show the wallet list.
    */
   const onReturnToWalletList = useCallback(() => {
+    if (
+      operation.kind !== 'login' &&
+      current instanceof Web3AuthChainWallet &&
+      current.walletStatus === WalletStatus.Connecting
+    ) {
+      void current.disconnect().catch(error => console.error('Wallet disconnect failed:', error));
+    }
     choosingWallet.current = true;
     cancelLogin();
     if (qrWallet?.walletStatus === WalletStatus.Connecting) {
@@ -392,7 +393,7 @@ export const TailwindModal: React.FC<
       setQRWallet(undefined);
     }
     setCurrentView(ModalView.WalletList);
-  }, [qrWallet, cancelLogin]);
+  }, [qrWallet, current, cancelLogin, operation.kind]);
 
   /**
    * Decide what to render based on currentView.
@@ -509,14 +510,7 @@ export const TailwindModal: React.FC<
           return (
             <Connecting
               onClose={onCloseModal}
-              onReturn={() => {
-                if (operation.kind !== 'login' && current?.client instanceof Web3AuthClient) {
-                  void current
-                    .disconnect()
-                    .catch(error => console.error('Wallet disconnect failed:', error));
-                }
-                onReturnToWalletList();
-              }}
+              onReturn={onReturnToWalletList}
               onContinue={
                 operation.kind === 'login' && operation.stage.kind === 'continue'
                   ? operation.stage.resume

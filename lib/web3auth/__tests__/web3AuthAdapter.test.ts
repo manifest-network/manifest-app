@@ -10,7 +10,15 @@ import { ChainProvider, useChain } from '@cosmos-kit/react';
 import { web3AuthWalletInfo } from '@cosmos-kit/web3auth/esm/extension/registry.js';
 import { hashObject, sendAndListenOnce } from '@cosmos-kit/web3auth/esm/extension/utils.js';
 import FakeTimers from '@sinonjs/fake-timers';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { encrypt, getPublic, sign } from '@toruslabs/eccrypto';
 import {
   CONNECTOR_EVENTS,
@@ -21,24 +29,46 @@ import {
   WALLET_CONNECTORS,
   WEB3AUTH_NETWORK,
 } from '@web3auth/modal';
-import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
+import { type Mock, afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import { EventEmitter } from 'events';
 import { createElement, useEffect } from 'react';
 
 import { TailwindModal } from '@/components/react/modal';
+import { useWeb3AuthOperation } from '@/components/react/useWeb3AuthOperation';
 import type { Web3AuthClientOptions } from '@/lib/web3auth';
 import { Web3AuthChainWallet, Web3AuthWallet } from '@/lib/web3auth';
 import { Web3AuthClient } from '@/lib/web3auth/client';
 import { Attempt, SessionCoordinator, withTimeout } from '@/lib/web3auth/operation';
 import {
+  LOGOUT_TIMEOUT_MS,
   WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY,
-  loginBrowserSession,
+  loginBrowserSession as consumeLogin,
+  restoreBrowserSession as consumeRestore,
   logoutBrowserSession,
   logoutKey,
-  restoreBrowserSession,
 } from '@/lib/web3auth/sdk';
 import { loginRequest } from '@/lib/web3auth/types';
 import { clearAllMocks, defaultChain, mockModule, mockRouter } from '@/tests';
+
+const snapshot = async (session: import('@/lib/web3auth/sdk').AuthorizedSession) => ({
+  provider: session.provider,
+  userInfo: session.userInfo,
+});
+const loginBrowserSession = (
+  mobile: boolean,
+  options: import('@/lib/web3auth/types').Web3AuthClientOptions,
+  request: import('@/lib/web3auth/types').LoginRequest,
+  attempt: Attempt,
+  prompt?: import('@/lib/web3auth/types').PopupPrompt
+) => consumeLogin(mobile, options, request, attempt, snapshot, prompt);
+const restoreBrowserSession = async (
+  mobile: boolean,
+  options: import('@/lib/web3auth/types').Web3AuthClientOptions,
+  attempt: Attempt
+) => {
+  const result = await consumeRestore(mobile, options, attempt, snapshot);
+  return result.kind === 'absent' ? result : { kind: 'present' as const, session: result.value };
+};
 
 // Compatibility fixture for the prior provider-level regression matrix. The
 // production API has distinct restore/login entry points and typed results.
@@ -52,7 +82,7 @@ async function connectClientAndProvider(
     const result = await restoreBrowserSession(isMobile, options, attempt);
     return result.kind === 'absent'
       ? { client: undefined, provider: null }
-      : { client: result.session.sdk, provider: result.session.provider };
+      : { client: true, provider: result.session.provider };
   }
   const session = await loginBrowserSession(
     isMobile,
@@ -60,7 +90,7 @@ async function connectClientAndProvider(
     loginRequest(options.loginProvider, options.getLoginHint?.()),
     attempt
   );
-  return { client: session.sdk, provider: session.provider };
+  return { client: true, provider: session.provider };
 }
 
 describe('Cosmos Kit Web3Auth v11 adapter', () => {
@@ -126,6 +156,17 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     }
   }
   const client = new SDKClient();
+  const resetOnTest = <T extends (...args: any[]) => any>(mock: Mock<T>) => {
+    const implementation = mock.getMockImplementation()!;
+    return () => mock.mockReset().mockImplementation(implementation);
+  };
+  const resetSdkMocks = [
+    resetOnTest(client.init),
+    resetOnTest(client.cleanup),
+    resetOnTest(client.openLogin),
+    resetOnTest(client.logout),
+    resetOnTest(client.getUserInfo),
+  ];
   let clock: ReturnType<typeof FakeTimers.install> | undefined;
   const flush = async () => {
     for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -247,6 +288,8 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       name: 'Test User',
     };
     jest.clearAllMocks();
+    resetSdkMocks.forEach(reset => reset());
+    ethereumProvider.request.mockReset().mockResolvedValue(privateKey);
     client.getConnector.mockReset().mockReturnValue({ status: CONNECTOR_STATUS.READY });
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
     localStorage.removeItem(currentWalletKey);
@@ -296,6 +339,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
   const mountProvider = (wallets: MainWalletBase[]) => {
     mockRouter();
     const reset = jest.fn();
+    const visibility = jest.fn();
     const unmounted = jest.fn();
     const statuses: string[] = [];
     mockModule('@/hooks/useClientReset', () => ({
@@ -335,15 +379,169 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
         chains: [defaultChain],
         assetLists: [{ chain_name: defaultChain.chain_name, assets: [] }],
         wallets,
-        walletModal: props => createElement(TailwindModal, props),
+        walletModal: props =>
+          createElement(TailwindModal, {
+            ...props,
+            setOpen: open => {
+              visibility(open);
+              props.setOpen(open);
+            },
+          }),
         logLevel: 'NONE',
         throwErrors: false,
         subscribeConnectEvents: false,
         children: createElement(Probe),
       })
     );
-    return { reset, unmounted, statuses };
+    return { reset, unmounted, statuses, visibility };
   };
+
+  test.each(['close', 'escape', 'outside', 'back'] as const)(
+    'saved restoration distinguishes modal %s from cancellation',
+    async action => {
+      mockWorkerHandshake();
+      const wallet = makeWallet();
+      localStorage.setItem(currentWalletKey, wallet.walletName);
+      localStorage.setItem(
+        'cosmos-kit@2:core//accounts',
+        JSON.stringify([{ namespace: 'cosmos', chainId: defaultChain.chain_id }])
+      );
+      const init = Promise.withResolvers<void>();
+      client.init.mockImplementationOnce(async () => {
+        await init.promise;
+        client.completeConnection();
+      });
+      const { visibility } = mountProvider([wallet]);
+      await waitFor(() => expect(client.init).toHaveBeenCalledTimes(1));
+      fireEvent.click(screen.getByText('Open wallets'));
+      await screen.findByText('Restoring your saved session…');
+      if (action === 'close') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      else if (action === 'escape')
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+      else if (action === 'outside') {
+        const outside = screen.getByRole('dialog').querySelector('.fixed.inset-0')!;
+        fireEvent.pointerDown(outside);
+        fireEvent.pointerUp(outside);
+        fireEvent.click(outside);
+      } else fireEvent.click(screen.getByRole('button', { name: 'Back to wallet list' }));
+      if (action !== 'back') {
+        await waitFor(() => expect(visibility).toHaveBeenCalledWith(false));
+        expect(localStorage.getItem(logoutKey(options))).toBeNull();
+        expect(localStorage.getItem(currentWalletKey)).toBe(wallet.walletName);
+      } else expect(localStorage.getItem(logoutKey(options))).toBe('true');
+      await act(async () => {
+        init.resolve();
+      });
+      if (action === 'back') {
+        await waitFor(() => expect(client.logout).toHaveBeenCalledTimes(1));
+        expect((wallet.client as Web3AuthClient).ready).toBe(false);
+      } else {
+        await waitFor(() =>
+          expect(screen.getByTestId('chain-status').textContent).toBe('Connected:web3auth_google')
+        );
+        expect(client.logout).not.toHaveBeenCalled();
+      }
+      expect(client.openLogin).not.toHaveBeenCalled();
+      expect(client.init).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test('cancel-time logout retains ownership beyond its deadline without initializing another SDK', async () => {
+    const timer = useClock();
+    const coordinator = new SessionCoordinator();
+    const { adapter } = await makeChainWallet('google', coordinator);
+    const key = Promise.withResolvers<string>();
+    ethereumProvider.request.mockImplementationOnce(() => key.promise);
+    const login = adapter.login(loginRequest('google')).catch(error => error);
+    await flush();
+    expect(ethereumProvider.request).toHaveBeenCalled();
+    const remote = Promise.withResolvers<void>();
+    client.logout.mockImplementationOnce(async () => {
+      await remote.promise;
+      client.connected = false;
+      client.status = CONNECTOR_STATUS.READY;
+      client.connection = null;
+    });
+    await adapter.disconnect();
+    await flush();
+    timer.tick(LOGOUT_TIMEOUT_MS);
+    expect((await login).message).toContain('Remote logout is still pending');
+    const next = new Web3AuthClient(
+      { device: 'desktop' },
+      { ...options, loginProvider: 'twitter' },
+      () => undefined,
+      coordinator
+    );
+    await expect(next.login(loginRequest('twitter'))).rejects.toThrow(
+      'Remote logout is still pending'
+    );
+    expect(client.init).toHaveBeenCalledTimes(1);
+    remote.resolve();
+    key.resolve(privateKey);
+    await flush();
+    mockWorkerHandshake();
+    await next.login(loginRequest('twitter'));
+    expect(next.ready).toBe(true);
+    expect(client.init).toHaveBeenCalledTimes(2);
+  });
+
+  test.each(['failed', 'pending'] as const)(
+    'logout initialization that is %s keeps contextual recovery and its sign-out intent',
+    async outcome => {
+      mockWorkerHandshake();
+      const { adapter, chain } = await makeChainWallet();
+      await chain.connectFromUser();
+      const init = Promise.withResolvers<void>();
+      if (outcome === 'failed') client.init.mockRejectedValueOnce(new Error('Login timed out'));
+      else client.init.mockImplementationOnce(() => init.promise);
+      const timer = outcome === 'pending' ? useClock() : undefined;
+      const { result } = renderHook(() => useWeb3AuthOperation());
+      await act(async () => {
+        result.current.logout(chain);
+        await flush();
+      });
+      if (timer)
+        await act(async () => {
+          timer.tick(60000);
+          await flush();
+        });
+      expect(adapter.ready).toBe(false);
+      expect(chain.message).toContain('Disconnected on this device.');
+      expect(chain.message).not.toContain('Login timed out');
+      if (outcome === 'failed') expect(chain.message).toContain('Reconnect to finish signing out');
+      else {
+        expect(chain.message).toContain('Remote sign-out is still pending');
+        expect(chain.message).toContain('reload this page');
+        // The deadline ends the view, not the user's explicit sign-out intent.
+        init.resolve();
+        await act(async () => {
+          await flush();
+        });
+        expect(client.logout).toHaveBeenCalledTimes(1);
+        expect(client.connected).toBe(false);
+        expect(client.init).toHaveBeenCalledTimes(2);
+      }
+    }
+  );
+
+  test('the logout deadline allows the SDK HTTP timeout to finish clearing local storage', async () => {
+    mockWorkerHandshake();
+    const timer = useClock();
+    const { adapter } = await makeChainWallet();
+    await adapter.login(loginRequest('google'));
+    client.logout.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 60000));
+      client.connected = false;
+      client.connection = null;
+      client.status = CONNECTOR_STATUS.READY;
+    });
+    const logout = adapter.disconnect();
+    await flush();
+    timer.tick(60000);
+    await logout;
+    expect(adapter.logoutResult.kind).toBe('disconnected');
+    expect(timer.countTimers()).toBe(0);
+  });
 
   test.each(['success', 'failure'] as const)(
     'real ChainProvider and modal retain the new login when an old logout ends in %s',
@@ -595,7 +793,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       await flush();
       const queued = next.login(loginRequest('twitter')).catch(error => error);
       await flush();
-      timer.tick(60000);
+      timer.tick(LOGOUT_TIMEOUT_MS);
       await operation;
       expect((await queued).message).toContain('Remote logout is still pending');
       await expect(next.login(loginRequest('twitter'))).rejects.toThrow(
@@ -624,8 +822,9 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     await flush();
     await adapter.disconnect();
     expect((await replacement).message).toBe('Login cancelled.');
-    await adapter.disconnect();
-    expect(client.logout).toHaveBeenCalledTimes(1);
+    init.resolve();
+    await waitFor(() => expect(client.logout).toHaveBeenCalledTimes(1));
+    expect(client.init).toHaveBeenCalledTimes(2);
     expect(client.connected).toBe(false);
     expect(client.openLogin).toHaveBeenCalledTimes(1);
     expect(adapter.ready).toBe(false);
@@ -664,13 +863,37 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
           'Login cancelled.'
         );
         expect(adapter.ready).toBe(false);
-        await adapter.disconnect();
         expect(client.connected).toBe(false);
       } finally {
         blocked.resolve();
       }
       // A late key/worker response has no publication authority.
       await flush();
+      expect(adapter.ready).toBe(false);
+    }
+  );
+
+  test.each(['absent', 'init-error', 'profile-error', 'oauth-error', 'worker-error'] as const)(
+    'the browser scope releases SDK resources after %s',
+    async outcome => {
+      const adapter = new Web3AuthClient(
+        { device: 'desktop' },
+        options,
+        () => undefined,
+        new SessionCoordinator()
+      );
+      if (outcome === 'init-error') client.init.mockRejectedValueOnce(new Error('Offline'));
+      if (outcome === 'profile-error') {
+        restoreSession();
+        client.getUserInfo.mockRejectedValueOnce(new Error('Offline'));
+      }
+      if (outcome === 'oauth-error') client.openLogin.mockRejectedValueOnce(new Error('Offline'));
+      if (outcome === 'worker-error')
+        ethereumProvider.request.mockRejectedValueOnce(new Error('Offline'));
+      if (outcome === 'absent') expect(await adapter.restore()).toEqual({ kind: 'absent' });
+      else await expect(adapter.login(loginRequest('google'))).rejects.toThrow('Offline');
+      await flush();
+      expect(client.cleanup).toHaveBeenCalledTimes(1);
       expect(adapter.ready).toBe(false);
     }
   );
@@ -766,7 +989,8 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     restoreSession();
     try {
       await manager.onMounted();
-      expect(extra.isWalletConnecting).toBe(false);
+      expect(extra.isWalletConnected).toBe(true);
+      expect(extra.address).toBe('test-address');
       expect(wallet.getChainWallet(defaultChain.chain_name)!.isWalletConnected).toBe(true);
     } finally {
       manager.onUnmounted();
@@ -1558,7 +1782,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
   test('extracts the Cosmos signing provider from a fresh v11 connection', async () => {
     const result = await connectClientAndProvider(false, options);
 
-    expect<unknown>(result.client).toBe(client);
+    expect(result.client).toBe(true);
     expect<unknown>(result.provider).toBe(ethereumProvider);
     await expect(result.provider?.request({ method: 'private_key' })).resolves.toBe(privateKey);
     expect(client.openLogin).toHaveBeenCalledWith(WALLET_CONNECTORS.AUTH, {
@@ -1814,9 +2038,9 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     expect(wallet.state).toBe(State.Error);
     expect(localStorage.getItem(currentWalletKey)).toBe(wallet.walletName);
     expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBe('google');
-    expect(client.init.mock.calls[0][0]?.signal?.aborted).toBe(true);
+    expect(client.cleanup).not.toHaveBeenCalled();
     expect(client.openLogin).not.toHaveBeenCalled();
-    expect(client.eventNames()).toHaveLength(0);
+    expect(client.eventNames().length).toBeGreaterThan(0);
 
     // A late completion cannot publish a signing worker after the failed attempt.
     client.completeConnection();
