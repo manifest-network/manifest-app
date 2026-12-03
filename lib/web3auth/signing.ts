@@ -120,6 +120,7 @@ export class SigningSession {
 
   enable(chain: Chain): void {
     if (this.#disposed) throw new Error('Wallet is disconnected.');
+    if (this.#signers.has(chain.chain_id)) return;
     const signer = new Web3AuthSigner(
       chain,
       this.#worker,

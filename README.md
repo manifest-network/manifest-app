@@ -29,7 +29,8 @@ Use Bun 1.3.14 (matching CI). If using Node.js to run Next.js, Web3Auth v11 requ
 Social login uses Web3Auth Modal v11 through the application-owned TypeScript adapter in
 `lib/web3auth/`. `@cosmos-kit/web3auth` supplies its unchanged signing worker, encrypted worker
 transport, and Cosmos signer. The only Bun patch is the small Cosmos Kit core `restore()` hook
-that separates automatic restoration from interactive connection.
+for initial account restoration. The adapter also keeps Cosmos Kit mount and sync connections silent;
+only the modal calls `connectFromUser()`, which supplies a typed login request.
 
 The lifecycle contract is explicit:
 
@@ -51,12 +52,15 @@ handshakes at ten seconds. Human interaction has no application deadline. Cancel
 cannot close every provider's window; close that window before starting another sign-in.
 
 The client is available before restoration starts. Concurrent clicks share preparation; an
-explicit click can retry a failed silent restore. Both `sessionId` and `nonce`/`loginParams`
-callbacks are consumed by the SDK. A transient return-path failure retains the redirect marker
+explicit click can retry a failed silent restore. Logout is idempotent across chain callers,
+and new login requests wait for any ongoing restore or logout. Session disposal clears every
+chain wallet's cached signer, including when remote logout fails or an email/SMS hint changes.
+A mobile login clears the previous logout marker before navigation so its new callback can restore.
+Both `sessionId` and `nonce`/`loginParams` callbacks are consumed by the SDK. A transient return-path failure retains the redirect marker
 for reload/retry; Back without a callback or session clears it quietly.
 
 Run `bun run typecheck:web3auth` for the isolated strict type check and compile-time contract
-regressions, plus `bun test tests/web3AuthAdapter.test.ts tests/web3AuthSdk.test.ts` for lifecycle
+regressions, plus `bun test lib/web3auth/__tests__` for lifecycle
 tests. CI runs both. Installed-SDK tests exercise event ordering, logout, and the actual expired
 cached-session connector path; they replace remote responses and do not prove browser OAuth.
 

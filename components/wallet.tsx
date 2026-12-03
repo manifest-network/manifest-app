@@ -50,7 +50,9 @@ export const WalletSection: React.FC<WalletSectionProps> = ({ chainName }) => {
         clearTimeout(timeoutRef.current);
       }
 
-      // Set new timeout
+      setLocalStatus(status);
+      // OAuth and OTP flows remain pending until the SDK settles them.
+      if (wallet?.name.startsWith('web3auth_')) return;
       timeoutRef.current = setTimeout(() => {
         setLocalStatus(WalletStatus.Error);
       }, 30000); // 30 seconds timeout
@@ -68,7 +70,7 @@ export const WalletSection: React.FC<WalletSectionProps> = ({ chainName }) => {
         clearTimeout(timeoutRef.current);
       }
     };
-  }, [status]);
+  }, [status, wallet?.name]);
 
   const _renderWalletContent = useMemo(() => {
     if (localStatus === WalletStatus.Connecting) {

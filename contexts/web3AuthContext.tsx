@@ -4,7 +4,7 @@ import { wallets as cosmosWallets } from 'cosmos-kit';
 import { ReactNode, createContext, useCallback, useMemo, useState } from 'react';
 
 import env from '@/config/env';
-import { SignData, Web3AuthClient, Web3AuthWallet, makeWeb3AuthWallets } from '@/lib/web3auth';
+import { SignData, Web3AuthWallet, makeWeb3AuthWallets } from '@/lib/web3auth';
 
 export interface Web3AuthContextType {
   prompt?: {
@@ -142,14 +142,6 @@ export const Web3AuthProvider = ({ children }: { children: ReactNode }) => {
    */
   const resetWeb3AuthClients = useCallback(async () => {
     try {
-      // Clear Web3Auth login hints for all social wallets
-      web3AuthWallets.forEach(wallet => {
-        if (wallet instanceof Web3AuthWallet && wallet.client instanceof Web3AuthClient) {
-          // Clear any stored login hints using the available method
-          wallet.client.setLoginHint('');
-        }
-      });
-
       // Force disconnect all Web3Auth wallets to clear their cached state
       const disconnectPromises = web3AuthWallets.map(async wallet => {
         if (wallet instanceof Web3AuthWallet) {

@@ -16,6 +16,11 @@ declare const client: Web3AuthClient;
 // @ts-expect-error Readiness is derived from owned signing resources, never set independently.
 client.ready = true;
 
+// @ts-expect-error Interactive login requires an explicit typed request.
+client.login();
+// @ts-expect-error Core's automatic connect cannot carry interactive permission.
+client.connect('chain', loginRequest('google'));
+
 // @ts-expect-error A passwordless request must carry a validated, nonempty hint.
 const missingHint: LoginRequest = { kind: 'passwordless', provider: 'sms_passwordless' };
 const uncheckedHint: LoginRequest = {

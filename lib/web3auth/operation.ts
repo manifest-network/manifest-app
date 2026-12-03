@@ -17,43 +17,59 @@ export interface SessionOwner {
   dispose(): void;
 }
 type Ownership =
-  { kind: 'idle'; owner?: SessionOwner } | { kind: 'busy'; owner: SessionOwner; attempt: Attempt };
+  | { kind: 'idle'; owner?: SessionOwner }
+  | { kind: 'restore' | 'login' | 'logout'; owner: SessionOwner; done: Promise<void> };
 
-// All methods share one browser session. Keep its ownership through the entire
-// operation, including a cancelled popup's eventual SDK completion and logout.
+// Login/restore attempts are cancellable; logout is a separate, non-cancellable
+// operation. Wait for finite restoration/logout work, but never queue a new
+// popup behind an interactive login that may still be open.
 export class SessionCoordinator {
   #state: Ownership = { kind: 'idle' };
 
-  run<T>(owner: SessionOwner, operation: (attempt: Attempt) => Promise<T>): Promise<T> {
-    if (this.#state.kind === 'busy') {
-      return Promise.reject(
-        new Error('Another sign-in is still finishing. Close its window and try again.')
-      );
-    }
-    if (this.#state.owner !== owner) this.#state.owner?.dispose();
-    const attempt = new Attempt();
-    this.#state = { kind: 'busy', owner, attempt };
-    return Promise.resolve()
-      .then(() => operation(attempt))
-      .then(
-        result => {
-          attempt.check();
-          return result;
-        },
-        error => {
-          attempt.check();
-          throw error;
-        }
-      )
-      .finally(() => {
-        this.#state = { kind: 'idle', owner };
-      });
+  prepare<T>(
+    owner: SessionOwner,
+    kind: 'restore' | 'login',
+    attempt: Attempt,
+    operation: (attempt: Attempt) => Promise<T>
+  ): Promise<T> {
+    return this.#run(owner, kind, attempt, operation);
   }
 
-  cancel(owner: SessionOwner): boolean {
-    if (this.#state.kind !== 'busy' || this.#state.owner !== owner) return false;
-    this.#state.attempt.cancel();
-    return true;
+  logout(owner: SessionOwner, operation: (attempt: Attempt) => Promise<void>): Promise<void> {
+    return this.#run(owner, 'logout', new Attempt(), operation);
+  }
+
+  async #run<T>(
+    owner: SessionOwner,
+    kind: 'restore' | 'login' | 'logout',
+    attempt: Attempt,
+    operation: (attempt: Attempt) => Promise<T>
+  ): Promise<T> {
+    while (this.#state.kind !== 'idle') {
+      if (this.#state.kind === 'login' && !(kind === 'logout' && this.#state.owner === owner)) {
+        throw new Error('Another sign-in is still finishing. Close its window and try again.');
+      }
+      await this.#state.done;
+      attempt.check();
+    }
+    attempt.check();
+    if (this.#state.owner !== owner) this.#state.owner?.dispose();
+    let release!: () => void;
+    const done = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    this.#state = { kind, owner, done };
+    try {
+      const result = await operation(attempt);
+      attempt.check();
+      return result;
+    } catch (error) {
+      attempt.check();
+      throw error;
+    } finally {
+      this.#state = { kind: 'idle', owner };
+      release();
+    }
   }
 
   belongsToAnother(owner: SessionOwner): boolean {

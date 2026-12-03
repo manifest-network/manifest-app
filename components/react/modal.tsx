@@ -23,7 +23,7 @@ import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'reac
 import { ToastProvider } from '@/contexts/toastContext';
 import { useDeviceDetect } from '@/hooks';
 import { useClientReset } from '@/hooks/useClientReset';
-import { Web3AuthClient } from '@/lib/web3auth';
+import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
 
 import {
   Connected,
@@ -235,7 +235,7 @@ export const TailwindModal: React.FC<
       // OAuth/OTP completion belongs to the SDK. A modal deadline must not
       // disconnect a login that the user is still approving in another window.
       const timeoutId =
-        wallet.client instanceof Web3AuthClient
+        wallet instanceof Web3AuthChainWallet
           ? undefined
           : setTimeout(() => {
               if (wallet?.walletStatus === WalletStatus.Connecting) {
@@ -246,9 +246,12 @@ export const TailwindModal: React.FC<
               }
             }, 30000);
 
-      walletRepo
-        ?.connect(name)
-        .catch(error => {
+      const connection =
+        wallet instanceof Web3AuthChainWallet
+          ? wallet.connectFromUser()
+          : walletRepo?.connect(name);
+      connection
+        ?.catch(error => {
           console.error('Wallet connection error:', error);
           setCurrentView(ModalView.Error);
         })
@@ -387,10 +390,8 @@ export const TailwindModal: React.FC<
                     w => w.walletInfo.prettyName === 'Email'
                   );
 
-                  if (emailWallet?.client instanceof Web3AuthClient) {
-                    // Provide the user's email to the client before connecting
-                    emailWallet.client.setLoginHint(email);
-                    await walletRepo?.connect(emailWallet.walletInfo.name);
+                  if (emailWallet instanceof Web3AuthChainWallet) {
+                    await emailWallet.connectFromUser(email);
                   } else {
                     console.error('Email wallet or client not found');
                   }
@@ -406,13 +407,11 @@ export const TailwindModal: React.FC<
             <SMSInput
               onClose={onCloseModal}
               onReturn={() => setCurrentView(ModalView.WalletList)}
-              onSubmit={phone => {
+              onSubmit={async phone => {
                 const smsWallet = walletRepo?.wallets.find(w => w.walletInfo.prettyName === 'SMS');
 
-                if (smsWallet?.client instanceof Web3AuthClient) {
-                  // Provide the user's phone number to the client before connecting
-                  smsWallet.client.setLoginHint(phone);
-                  walletRepo?.connect(smsWallet.walletInfo.name);
+                if (smsWallet instanceof Web3AuthChainWallet) {
+                  await smsWallet.connectFromUser(phone);
                 }
               }}
             />

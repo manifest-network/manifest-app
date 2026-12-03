@@ -1,23 +1,108 @@
-import { ChainWalletBase, MainWalletBase, State, type Wallet } from '@cosmos-kit/core';
+import {
+  ChainWalletBase,
+  type DisconnectOptions,
+  MainWalletBase,
+  type SignType,
+  State,
+  type Wallet,
+} from '@cosmos-kit/core';
 import { getHashQueryParams } from '@web3auth/auth';
 import { WEB3AUTH_NETWORK } from '@web3auth/modal';
 
 import { Web3AuthClient } from './client';
-import { SessionCoordinator } from './operation';
+import { Attempt, SessionCoordinator } from './operation';
 import { WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY } from './sdk';
-import { LoginCancelledError, type Web3AuthClientOptions, asError } from './types';
+import {
+  LoginCancelledError,
+  type LoginRequest,
+  type Web3AuthClientOptions,
+  asError,
+  loginRequest,
+} from './types';
 
 type WalletInfo = Wallet & { options: Web3AuthClientOptions };
 const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
 
-class Web3AuthChainWallet extends ChainWalletBase {
+export class Web3AuthChainWallet extends ChainWalletBase {
+  readonly #connections = new Set<Attempt>();
+  override disconnect = (sync?: boolean, options?: DisconnectOptions): Promise<void> => {
+    // Revoke the entire chain connection, including callbacks and account reads
+    // after SDK preparation. Late Core updates must not resurrect the selection.
+    for (const attempt of this.#connections) attempt.cancel();
+    return this._disconnect(sync, options);
+  };
+
+  // Core's connect is also called by useChain mount effects and sync events.
+  // Only this separate UI entry point can carry permission to start OAuth.
+  async connectFromUser(hint?: string): Promise<void> {
+    if (!(this.mainWallet instanceof Web3AuthWallet))
+      throw new Error('Login wallet is unavailable.');
+    const request = loginRequest(this.mainWallet.walletInfo.options.loginProvider, hint);
+    return this.#connect({ kind: 'login', request }, true);
+  }
+  override connect = (sync?: boolean): Promise<void> => this.#connect({ kind: 'restore' }, sync);
+
+  async #connect(
+    intent: { kind: 'restore' } | { kind: 'login'; request: LoginRequest },
+    sync = false
+  ): Promise<void> {
+    const attempt = new Attempt();
+    this.#connections.add(attempt);
+    try {
+      if (intent.kind === 'login') await this.callbacks?.beforeConnect?.();
+      attempt.check();
+      this.setState(State.Pending);
+      this.setMessage(undefined);
+      if (!this.client) await this.initClient();
+      attempt.check();
+      if (!(this.client instanceof Web3AuthClient)) throw new Error('Login client is unavailable.');
+      if (intent.kind === 'login') await this.client.login(intent.request);
+      else if ((await this.client.restore()).kind === 'absent') {
+        this.reset();
+        this.#clearSavedSelection();
+        return;
+      }
+      attempt.check();
+      await this.update();
+      attempt.check();
+      if (sync && this.isWalletConnected) this.emitter?.emit('sync_connect', this.chainName);
+    } catch (error) {
+      this.setError(asError(attempt.signal.aborted ? attempt.signal.reason : error));
+    } finally {
+      this.#connections.delete(attempt);
+      if (this.isWalletDisconnected) this.#clearSavedSelection();
+      await this.callbacks?.afterConnect?.();
+    }
+  }
+
+  #clearSavedSelection(): void {
+    if (localStorage.getItem(currentWalletKey) === this.walletName)
+      localStorage.removeItem(currentWalletKey);
+  }
   override setError(error?: Error | string): void {
     // Core wraps connection failures in ConnectError, preserving the message.
     if (error instanceof Error && error.message === new LoginCancelledError().message) {
       this.reset();
+      this.#clearSavedSelection();
       return;
     }
     super.setError(error);
+  }
+  override async update(options = { connect: true }): Promise<void> {
+    try {
+      await super.update(options);
+    } finally {
+      // Core saves current-wallet even after a cancelled update. Remove it only
+      // if it still points to us, so an old attempt cannot erase a newer choice.
+      if (this.isWalletDisconnected) this.#clearSavedSelection();
+    }
+  }
+  override async initOfflineSigner(preferredSignType?: SignType): Promise<void> {
+    if (!(this.client instanceof Web3AuthClient)) throw new Error('Login client is unavailable.');
+    if (preferredSignType) this.preferredSignType = preferredSignType;
+    // Acquisition is synchronous: disposal cannot interleave with publication
+    // and put a revoked handle back into Cosmos Kit's cache.
+    this.offlineSigner = this.client.getOfflineSigner(this.chainId);
   }
 }
 
@@ -109,7 +194,10 @@ export class Web3AuthWallet extends MainWalletBase {
         environment,
         options,
         chainId => this.getChainWalletList(false).find(wallet => wallet.chainId === chainId)?.chain,
-        this.#coordinator
+        this.#coordinator,
+        () => {
+          for (const wallet of this.getChainWalletList(false)) wallet.offlineSigner = undefined;
+        }
       )
     );
     if (localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY) !== options.loginProvider) return;
@@ -124,7 +212,9 @@ export class Web3AuthWallet extends MainWalletBase {
     this.#quietAbsence = !callback.sessionId && !callback.nonce && !callback.loginParams;
     if (await this.restore()) await this.connect(true);
   }
-  setLoginHint(hint: string): void {
-    if (this.client instanceof Web3AuthClient) this.client.setLoginHint(hint);
+  override async update(): Promise<void> {
+    // A sync_connect event may finish after its originating login was cancelled.
+    if (this.client instanceof Web3AuthClient && this.client.ready) await super.update();
+    else this.#clearSavedSelection();
   }
 }

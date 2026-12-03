@@ -5,7 +5,7 @@ import { WalletStatus } from 'cosmos-kit';
 import React from 'react';
 
 import { TailwindModal } from '@/components/react/modal';
-import { Web3AuthClient } from '@/lib/web3auth';
+import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
 import { clearAllMocks, mockModule, mockRouter } from '@/tests';
 
 describe('TailwindModal', () => {
@@ -186,17 +186,20 @@ describe('TailwindModal', () => {
       ...mockWallet,
       walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_google', prettyName: 'Google' },
       client: socialClient,
+      connectFromUser: jest.fn(),
     };
+    Object.setPrototypeOf(socialWallet, Web3AuthChainWallet.prototype);
     mockWalletRepo.getWallet.mockReturnValue(socialWallet);
     const connected = Promise.withResolvers<void>();
-    mockWalletRepo.connect.mockImplementation(() => connected.promise);
+    socialWallet.connectFromUser.mockImplementation(() => connected.promise);
     const timer = spyOn(globalThis, 'setTimeout');
     render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
     fireEvent.click(screen.getByText('Keplr'));
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
     });
-    expect(mockWalletRepo.connect).toHaveBeenCalled();
+    expect(socialWallet.connectFromUser).toHaveBeenCalled();
+    expect(mockWalletRepo.connect).not.toHaveBeenCalled();
     expect(timer.mock.calls.some(call => call[1] === 30000)).toBe(false);
     connected.resolve();
   });
@@ -361,18 +364,15 @@ describe('TailwindModal', () => {
     });
 
     test('should handle successful SMS wallet connection', async () => {
-      const mockClient = {
-        setLoginHint: jest.fn(),
-      };
+      const connectFromUser = jest.fn().mockResolvedValue(undefined);
 
       const smsWallet = {
         ...mockWallet,
         walletInfo: { ...mockWallet.walletInfo, prettyName: 'SMS', name: 'sms' },
-        client: mockClient,
+        connectFromUser,
       };
 
-      // Make mockClient an instance of Web3AuthClient for instanceof check
-      Object.setPrototypeOf(mockClient, Web3AuthClient.prototype);
+      Object.setPrototypeOf(smsWallet, Web3AuthChainWallet.prototype);
 
       const smsWalletRepo = {
         ...mockWalletRepo,
@@ -390,8 +390,8 @@ describe('TailwindModal', () => {
       // Test SMS submission
       fireEvent.click(screen.getByText('Submit SMS'));
 
-      expect(mockClient.setLoginHint).toHaveBeenCalledWith('+1234567890');
-      expect(smsWalletRepo.connect).toHaveBeenCalledWith('sms');
+      expect(connectFromUser).toHaveBeenCalledWith('+1234567890');
+      expect(smsWalletRepo.connect).not.toHaveBeenCalled();
     });
 
     test('should handle Keplr extension not available', () => {

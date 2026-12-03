@@ -1,5 +1,8 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "incremental": false },
-  "include": ["lib/web3auth/**/*.ts", "tests/types/web3Auth.contract.ts"]
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": ["lib/web3auth/**/*.ts", "tests/types/web3Auth.contract.ts"],
+  "exclude": ["node_modules", "lib/web3auth/__tests__"]
 }

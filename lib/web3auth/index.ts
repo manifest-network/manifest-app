@@ -6,7 +6,7 @@ import type { Web3AuthClientOptions } from './types';
 import { Web3AuthWallet } from './wallet';
 
 export { Web3AuthClient } from './client';
-export { Web3AuthWallet } from './wallet';
+export { Web3AuthChainWallet, Web3AuthWallet } from './wallet';
 export type { SignData, Web3AuthClientOptions } from './types';
 
 export function makeWeb3AuthWallets(

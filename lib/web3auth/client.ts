@@ -2,7 +2,7 @@ import type { Chain } from '@chain-registry/types';
 import type { DappEnv, WalletClient } from '@cosmos-kit/core';
 import { makeADR36AminoSignDoc } from '@keplr-wallet/cosmos';
 
-import { SessionCoordinator, withTimeout } from './operation';
+import { Attempt, SessionCoordinator, withTimeout } from './operation';
 import {
   WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY,
   loginBrowserSession,
@@ -18,32 +18,34 @@ import {
   type RestoreResult,
   type Web3AuthClientOptions,
   asError,
-  loginRequest,
   sameLogin,
 } from './types';
 
 type Intent = { kind: 'restore' } | { kind: 'login'; request: LoginRequest };
 type ClientState =
   | { kind: 'idle' }
-  | { kind: 'preparing'; intent: Intent; task: Promise<RestoreResult> }
+  | { kind: 'preparing'; intent: Intent; attempt: Attempt; task: Promise<RestoreResult> }
   | { kind: 'ready'; intent: Intent; signing: SigningSession };
 
 export class Web3AuthClient implements WalletClient {
   #state: ClientState = { kind: 'idle' };
-  #hint?: string;
+  #disconnectTask?: Promise<void>;
   #logout: LogoutResult = { kind: 'disconnected' };
 
   readonly #options: Readonly<Web3AuthClientOptions>;
   readonly #coordinator: SessionCoordinator;
+  readonly #invalidateSigners: () => void;
 
   constructor(
     readonly env: DappEnv,
     options: Web3AuthClientOptions,
     readonly getChain: (chainId: string) => Chain | undefined,
-    coordinator: SessionCoordinator
+    coordinator: SessionCoordinator,
+    invalidateSigners: () => void = () => {}
   ) {
     this.#options = Object.freeze(options);
     this.#coordinator = coordinator;
+    this.#invalidateSigners = invalidateSigners;
   }
 
   get ready(): boolean {
@@ -52,45 +54,25 @@ export class Web3AuthClient implements WalletClient {
   get logoutResult(): LogoutResult {
     return this.#logout;
   }
-  setLoginHint(hint: string): void {
-    this.#hint = hint;
-  }
-  getLoginHint(): string | undefined {
-    return this.#hint;
-  }
   restore(): Promise<RestoreResult> {
     return this.#prepare({ kind: 'restore' });
   }
-  async login(): Promise<void> {
-    // A restored passwordless wallet can connect chains without asking for a hint.
-    if (this.#state.kind === 'ready' && !this.#hint) return;
-    if (
-      !this.#hint &&
-      (this.#options.loginProvider === 'email_passwordless' ||
-        this.#options.loginProvider === 'sms_passwordless')
-    ) {
-      if ((await this.restore()).kind === 'restored') return;
-    }
-    await this.#prepare({
-      kind: 'login',
-      request: loginRequest(this.#options.loginProvider, this.#hint),
-    });
+  async login(request: LoginRequest): Promise<void> {
+    if (request.provider !== this.#options.loginProvider)
+      throw new Error('The login request belongs to a different wallet.');
+    await this.#prepare({ kind: 'login', request });
   }
 
   async #prepare(intent: Intent): Promise<RestoreResult> {
     const previous = this.#state;
     if (previous.kind === 'preparing') {
+      if (intent.kind === 'restore') return previous.task;
       try {
         await previous.task;
       } catch (error) {
         // An explicit click may retry a failed silent operation once. It must
         // never retry a cancelled or failed interactive operation automatically.
-        if (
-          intent.kind === 'restore' ||
-          previous.intent.kind !== 'restore' ||
-          error instanceof LoginCancelledError
-        )
-          throw error;
+        if (previous.intent.kind !== 'restore' || error instanceof LoginCancelledError) throw error;
       }
       return this.#prepare(intent);
     }
@@ -103,9 +85,13 @@ export class Web3AuthClient implements WalletClient {
     ) {
       return { kind: 'restored' };
     }
+    if (intent.kind === 'restore' && this.#coordinator.belongsToAnother(this))
+      return { kind: 'absent' };
     this.dispose();
+    const attempt = new Attempt();
     const task = this.#coordinator
-      .run(this, async attempt => {
+      .prepare(this, intent.kind, attempt, async attempt => {
+        this.#disconnectTask = undefined;
         const result =
           intent.kind === 'restore'
             ? await restoreBrowserSession(this.env.device === 'mobile', this.#options, attempt)
@@ -145,7 +131,7 @@ export class Web3AuthClient implements WalletClient {
         if (this.#state.kind === 'preparing' && this.#state.task === task)
           this.#state = { kind: 'idle' };
       });
-    this.#state = { kind: 'preparing', intent, task };
+    this.#state = { kind: 'preparing', intent, attempt, task };
     return task;
   }
 
@@ -154,27 +140,31 @@ export class Web3AuthClient implements WalletClient {
   dispose(): void {
     if (this.#state.kind === 'ready') this.#state.signing.dispose();
     this.#state = { kind: 'idle' };
+    this.#invalidateSigners();
   }
 
-  async disconnect(): Promise<void> {
+  disconnect(): Promise<void> {
+    // Cosmos Kit can disconnect several chains of the same wallet concurrently.
+    // All callers share one logout; none can abort another caller's logout.
     const ownedElsewhere = this.#coordinator.belongsToAnother(this);
-    const cancelled = this.#coordinator.cancel(this);
+    const pending = this.#state.kind === 'preparing' ? this.#state.attempt : undefined;
+    pending?.cancel();
     this.dispose();
-    this.#hint = undefined;
-    if (ownedElsewhere) return;
+    if (this.#disconnectTask) return this.#disconnectTask;
+    if (ownedElsewhere) return Promise.resolve();
     localStorage.setItem(logoutKey(this.#options), 'true');
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
-    this.#logout = cancelled ? { kind: 'cancelled' } : { kind: 'disconnected' };
-    if (cancelled) return;
-    const task = this.#coordinator.run(this, attempt =>
+    this.#logout = pending ? { kind: 'cancelled' } : { kind: 'disconnected' };
+    if (pending) return (this.#disconnectTask = Promise.resolve());
+    const task = this.#coordinator.logout(this, attempt =>
       logoutBrowserSession(this.env.device === 'mobile', this.#options, attempt)
     );
-    try {
-      // The coordinator retains ownership if remote logout outlives the UI wait.
-      await withTimeout(task, 60000, 'Remote logout timed out.');
-    } catch (error) {
+    // Keep the coordinator occupied until remote work actually finishes, even
+    // when the UI's bounded wait has ended. Repeated disconnects remain idempotent.
+    this.#disconnectTask = withTimeout(task, 60000, 'Remote logout timed out.').catch(error => {
       this.#logout = { kind: 'remote-error', error: asError(error) };
-    }
+    });
+    return this.#disconnectTask;
   }
 
   #signing(): SigningSession {
@@ -182,7 +172,7 @@ export class Web3AuthClient implements WalletClient {
     return this.#state.signing;
   }
   async connect(chainIds: string | string[]): Promise<void> {
-    await this.login();
+    if ((await this.restore()).kind === 'absent') throw new LoginCancelledError();
     const signing = this.#signing();
     for (const chainId of [chainIds].flat()) {
       const chain = this.getChain(chainId);

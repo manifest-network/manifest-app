@@ -257,57 +257,6 @@ describe('Web3AuthContext', () => {
     }
   });
 
-  test('resetWeb3AuthClients handles general errors', async () => {
-    const consoleSpy = spyOn(console, 'error');
-
-    // Create a wallet that will cause an error in the forEach loop
-    class MockWeb3AuthWallet {
-      walletStatus = 'Connected';
-      walletInfo = { name: 'bad-client-wallet' };
-      client = new MockWeb3AuthClient();
-
-      async disconnect() {
-        return Promise.resolve();
-      }
-    }
-
-    class MockWeb3AuthClient {
-      setLoginHint() {
-        throw new Error('setLoginHint failed');
-      }
-    }
-
-    // Mock the module to trigger error in the first forEach loop
-    mockModule.force('@/lib/web3auth', () => ({
-      makeWeb3AuthWallets: jest.fn().mockReturnValue([new MockWeb3AuthWallet()]),
-      Web3AuthWallet: MockWeb3AuthWallet,
-      Web3AuthClient: MockWeb3AuthClient,
-    }));
-
-    let resetFunction: (() => Promise<void>) | undefined;
-
-    const TestComponent = () => {
-      const context = React.useContext(Web3AuthContext);
-      resetFunction = context.resetWeb3AuthClients;
-      return <div>test</div>;
-    };
-
-    render(
-      <Web3AuthProvider>
-        <TestComponent />
-      </Web3AuthProvider>
-    );
-
-    if (resetFunction) {
-      await resetFunction();
-      // Should log general error (line 167)
-      expect(consoleSpy).toHaveBeenCalledWith(
-        '❌ Error resetting Web3Auth clients:',
-        expect.any(Error)
-      );
-    }
-  });
-
   test('setIsSigning handles negative signing count error', async () => {
     const consoleSpy = spyOn(console, 'error');
 

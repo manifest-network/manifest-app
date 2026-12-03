@@ -161,7 +161,12 @@ export async function loginBrowserSession(
     attempt.check();
   }
   const redirect = options.forceType === 'redirect' || (isMobile && !options.forceType);
-  if (redirect) localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, request.provider);
+  if (redirect) {
+    // Redirect connectTo never returns on this page. Allow the new callback to
+    // restore only after any old connected session has been logged out above.
+    localStorage.removeItem(logoutKey(options));
+    localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, request.provider);
+  }
   try {
     // The SDK owns popup completion/cancellation. A second timer would abandon
     // an OTP/MFA flow while it can still persist a successful session.
