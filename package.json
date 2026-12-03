@@ -49,7 +49,7 @@
   "dependencies": {
     "@cosmjs/cosmwasm-stargate": "0.32.4",
     "@cosmjs/stargate": "npm:@manifest-network/stargate@0.32.4-ll.5",
-    "@cosmos-kit/ledger": "2.16.1",
+    "@cosmos-kit/ledger": "2.16.2",
     "@cosmos-kit/react": "2.24.1",
     "@cosmos-kit/web3auth": "2.18.1",
     "@fontsource/manrope": "5.3.0",
