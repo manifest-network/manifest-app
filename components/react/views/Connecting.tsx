@@ -12,6 +12,7 @@ export const Connecting = ({
   logo,
   title,
   subtitle,
+  onContinue,
 }: {
   onClose: () => void;
   onReturn: () => void;
@@ -19,6 +20,7 @@ export const Connecting = ({
   logo: string;
   title: string;
   subtitle: string;
+  onContinue?: () => void;
 }) => {
   const isDarkMode = document.documentElement.classList.contains('dark');
 
@@ -28,6 +30,7 @@ export const Connecting = ({
         <button
           type="button"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
+          aria-label="Back to wallet list"
           onClick={onReturn}
         >
           <ChevronLeftIcon className="w-5 h-5" aria-hidden="true" />
@@ -38,6 +41,7 @@ export const Connecting = ({
         <button
           type="button"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
+          aria-label="Close"
           onClick={onClose}
         >
           <XMarkIcon className="w-5 h-5" aria-hidden="true" />
@@ -51,6 +55,11 @@ export const Connecting = ({
         />
         <p className="mt-3 font-medium ">{title}</p>
         <p className="mt-1 text-sm text-content-muted">{subtitle}</p>
+        {onContinue && (
+          <button type="button" className="btn btn-primary mt-4" onClick={onContinue}>
+            Continue to {name}
+          </button>
+        )}
       </div>
     </div>
   );

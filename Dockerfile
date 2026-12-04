@@ -13,6 +13,7 @@ RUN apt update && apt install -y --no-install-recommends build-essential python3
 
 # Install exactly what bun.lock lists; fail if it is out of date with package.json.
 COPY package.json bun.lock ./
+COPY patches ./patches
 RUN bun install --frozen-lockfile
 
 
