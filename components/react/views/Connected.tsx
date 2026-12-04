@@ -125,10 +125,7 @@ export const Connected = ({
 
       <button
         className="w-full btn btn-disconnect-gradient transition duration-200 flex items-center text-white justify-center"
-        onClick={() => {
-          disconnect();
-          onClose();
-        }}
+        onClick={disconnect}
       >
         <ArrowRightOnRectangleIcon className="w-5 h-5 mr-2" />
         Disconnect

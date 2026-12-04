@@ -1,0 +1,57 @@
+diff --git a/cjs/bases/main-wallet.d.ts b/cjs/bases/main-wallet.d.ts
+index d99d44ea791e48b457259d6e5a9d87652370fd5c..da673419f286d6955ef1bf607ea1cd4dabe9ff8d 100644
+--- a/cjs/bases/main-wallet.d.ts
++++ b/cjs/bases/main-wallet.d.ts
+@@ -9,6 +9,8 @@ export declare abstract class MainWalletBase extends WalletBase {
+     initingClient(): void;
+     initClientDone(client: WalletClient | undefined): void;
+     initClientError(error: Error | undefined): void;
++    /** Restore a saved session without starting interactive login. False skips automatic reconnect. */
++    restore?(): Promise<boolean>;
+     protected onSetChainsDone(): void;
+     private makeFinalEndpoints;
+     addEnpoints(endpoints?: EndpointOptions['endpoints']): void;
+diff --git a/cjs/manager.js b/cjs/manager.js
+index fc26ffc57a1d26ef1218439bab7f6591427b4ad6..1ca7b323e3d2b838c5e2b05ee5a869af52f7a356 100644
+--- a/cjs/manager.js
++++ b/cjs/manager.js
+@@ -357,6 +357,10 @@ class WalletManager extends bases_1.StateBase {
+                     }
+                 }
+                 if (mainWallet.walletInfo.mode !== 'wallet-connect') {
++                    // Restore browser sessions without starting interactive login.
++                    if (mainWallet.restore && !(await mainWallet.restore())) {
++                        return;
++                    }
+                     await this._reconnect(walletName, undefined, onlyChainNames);
+                 }
+             }
+diff --git a/esm/bases/main-wallet.d.ts b/esm/bases/main-wallet.d.ts
+index d99d44ea791e48b457259d6e5a9d87652370fd5c..da673419f286d6955ef1bf607ea1cd4dabe9ff8d 100644
+--- a/esm/bases/main-wallet.d.ts
++++ b/esm/bases/main-wallet.d.ts
+@@ -9,6 +9,8 @@ export declare abstract class MainWalletBase extends WalletBase {
+     initingClient(): void;
+     initClientDone(client: WalletClient | undefined): void;
+     initClientError(error: Error | undefined): void;
++    /** Restore a saved session without starting interactive login. False skips automatic reconnect. */
++    restore?(): Promise<boolean>;
+     protected onSetChainsDone(): void;
+     private makeFinalEndpoints;
+     addEnpoints(endpoints?: EndpointOptions['endpoints']): void;
+diff --git a/esm/manager.js b/esm/manager.js
+index 916f32c5fca26e259d7dd722baf2bd5e9a0a61a5..afc4ac4c6d578a3ea469de1332360220b59ffbbc 100644
+--- a/esm/manager.js
++++ b/esm/manager.js
+@@ -318,6 +318,11 @@ export class WalletManager extends StateBase {
+                     }
+                 }
+                 if (mainWallet.walletInfo.mode !== 'wallet-connect') {
++                    // Adapters with browser login flows must be able to restore
++                    // a session without falling through to an interactive login.
++                    if (mainWallet.restore && !(await mainWallet.restore())) {
++                        return;
++                    }
+                     await this._reconnect(walletName, undefined, onlyChainNames);
+                 }
+             }

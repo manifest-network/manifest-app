@@ -1,7 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
-  transpilePackages: ['@cosmos-kit/web3auth', 'react-syntax-highlighter', 'troika-three-text'],
+  transpilePackages: [
+    '@cosmos-kit/web3auth',
+    // Bundle this ESM dependency so Web3Auth and MetaMask's CommonJS utilities do not
+    // race to load it through Node's import()/require() paths during prerendering.
+    '@scure/base',
+    'react-syntax-highlighter',
+    'troika-three-text',
+  ],
   reactStrictMode: true,
   eslint: {
     // Lint every directory that holds class names or colors, not just Next's default
