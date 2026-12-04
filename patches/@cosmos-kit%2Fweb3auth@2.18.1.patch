@@ -1,0 +1,39 @@
+diff --git a/esm/extension/signer.js b/esm/extension/signer.js
+index a3f0aaff37a7ed45030e4c910cc4e3cdfbfdd7e0..9f2edb1cd1b06583fb8bc9498a4d34c365a37877 100644
+--- a/esm/extension/signer.js
++++ b/esm/extension/signer.js
+@@ -1,5 +1,7 @@
+ import * as eccrypto from '@toruslabs/eccrypto';
+ import { hashObject, sendAndListenOnce } from './utils';
++// Shared across all signers: wall-clock milliseconds collide across chains.
++let requestId = 0;
+ export class Web3AuthSigner {
+     chain;
+     #worker;
+@@ -15,7 +17,7 @@ export class Web3AuthSigner {
+     }
+     async getAccounts() {
+         let accounts;
+-        const id = Date.now();
++        const id = ++requestId;
+         // Should not resolve until accounts are received.
+         await sendAndListenOnce(this.#worker, {
+             type: 'request_accounts',
+@@ -54,7 +56,7 @@ export class Web3AuthSigner {
+             throw new Error('Request rejected');
+         }
+         // Create and sign signature request.
+-        const id = Date.now();
++        const id = ++requestId;
+         const message = {
+             type: 'request_sign',
+             payload: {
+@@ -100,7 +102,7 @@ export class Web3AuthSigner {
+             throw new Error('Request rejected');
+         }
+         // Create and sign signature request.
+-        const id = Date.now();
++        const id = ++requestId;
+         const message = {
+             type: 'request_sign',
+             payload: {

@@ -1,14 +1,30 @@
-import { Web3AuthClient } from '@cosmos-kit/web3auth';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderView,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { ChainWalletBase } from 'cosmos-kit';
 import { WalletStatus } from 'cosmos-kit';
 import React from 'react';
 
 import { TailwindModal } from '@/components/react/modal';
+import { Web3AuthChainWallet, Web3AuthClient } from '@/lib/web3auth';
+import type { LoginInteraction } from '@/lib/web3auth/types';
 import { clearAllMocks, mockModule, mockRouter } from '@/tests';
 
 describe('TailwindModal', () => {
+  let queryClient: QueryClient;
+  const render = (ui: React.ReactElement) =>
+    renderView(ui, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
   let mockWalletRepo: any;
   let mockWallet: ChainWalletBase;
   let mockSetOpen: jest.Mock;
@@ -17,6 +33,7 @@ describe('TailwindModal', () => {
   let originalWindow: any;
 
   beforeEach(() => {
+    queryClient = new QueryClient();
     // Mock router and window object
     mockRouter();
 
@@ -49,11 +66,7 @@ describe('TailwindModal', () => {
         userAgent: 'test',
         maxTouchPoints: 0,
       },
-      document: {
-        body: {
-          style: {},
-        },
-      },
+      document: originalWindow.document,
     };
 
     // Mock console.error to prevent test noise
@@ -115,24 +128,29 @@ describe('TailwindModal', () => {
           React.createElement('button', { onClick: () => onWalletClicked('SMS') }, 'SMS'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Connected: ({ onClose, disconnect }: any) =>
+      Connected: ({ onClose, onReturn, disconnect }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'connected' },
           React.createElement('button', { onClick: disconnect }, 'Disconnect'),
+          React.createElement('button', { onClick: onReturn }, 'Back'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Connecting: ({ onClose }: any) =>
+      Connecting: ({ onClose, onReturn, onContinue, name }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'connecting' },
+          name,
+          React.createElement('button', { onClick: onReturn }, 'Back'),
+          onContinue && React.createElement('button', { onClick: onContinue }, 'Continue'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
-      Error: ({ onClose, onReconnect }: any) =>
+      Error: ({ onClose, onReturn, onReconnect }: any) =>
         React.createElement(
           'div',
           { 'data-testid': 'error' },
           React.createElement('button', { onClick: onReconnect }, 'Reconnect'),
+          React.createElement('button', { onClick: onReturn }, 'Back'),
           React.createElement('button', { onClick: onClose }, 'Close')
         ),
       NotExist: ({ onClose, onInstall }: any) =>
@@ -174,6 +192,7 @@ describe('TailwindModal', () => {
 
   afterEach(() => {
     cleanup();
+    queryClient.clear();
     clearAllMocks();
     mock.restore();
     jest.clearAllMocks();
@@ -183,6 +202,149 @@ describe('TailwindModal', () => {
       (global as any).window = originalWindow;
     }
   });
+
+  test('does not install the extension deadline for a social popup', async () => {
+    const socialClient = Object.create(Web3AuthClient.prototype);
+    const socialWallet = {
+      ...mockWallet,
+      walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_google', prettyName: 'Google' },
+      client: socialClient,
+      connectFromUser: jest.fn(),
+    };
+    Object.setPrototypeOf(socialWallet, Web3AuthChainWallet.prototype);
+    mockWalletRepo.getWallet.mockReturnValue(socialWallet);
+    const connected = Promise.withResolvers<void>();
+    socialWallet.connectFromUser.mockImplementation(() => connected.promise);
+    const timer = spyOn(globalThis, 'setTimeout');
+    render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+    fireEvent.click(screen.getByText('Keplr'));
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(socialWallet.connectFromUser).toHaveBeenCalled();
+    expect(mockWalletRepo.connect).not.toHaveBeenCalled();
+    expect(timer.mock.calls.some(call => call[1] === 30000)).toBe(false);
+    connected.resolve();
+  });
+
+  test.each(['Back', 'Close'])(
+    '%s cancels the selected login while the repository still points at the old account',
+    async action => {
+      const oldWallet = {
+        ...mockWallet,
+        walletStatus: WalletStatus.Connected,
+        disconnect: jest.fn(),
+      };
+      mockWalletRepo.current = oldWallet;
+      const connected = Promise.withResolvers<void>();
+      const open = jest.fn();
+      const target = {
+        ...mockWallet,
+        walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_twitter', prettyName: 'Twitter' },
+        client: Object.create(Web3AuthClient.prototype),
+        disconnect: jest.fn().mockResolvedValue(undefined),
+        connectFromUser: jest.fn((_hint: unknown, { prompt }: LoginInteraction) => {
+          prompt(open, 'ready');
+          return connected.promise;
+        }),
+      };
+      Object.setPrototypeOf(target, Web3AuthChainWallet.prototype);
+      mockWalletRepo.getWallet.mockReturnValue(target);
+      render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+      fireEvent.click(screen.getByText('Back'));
+      fireEvent.click(screen.getByText('Keplr'));
+      expect(screen.getByTestId('connecting').textContent).toContain('Twitter');
+      expect(screen.getByText('Continue')).toBeInTheDocument();
+      fireEvent.click(screen.getByText(action));
+      expect(target.disconnect).toHaveBeenCalledTimes(1);
+      expect(oldWallet.disconnect).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      await act(async () => {
+        connected.resolve();
+      });
+      if (action === 'Back') expect(screen.getByTestId('wallet-list')).toBeInTheDocument();
+      else expect(mockSetOpen).toHaveBeenCalledWith(false);
+    }
+  );
+
+  test('leaving a failed social login releases its display selection for an extension', async () => {
+    const target = {
+      ...mockWallet,
+      walletInfo: { ...mockWallet.walletInfo, name: 'web3auth_google', prettyName: 'Google' },
+      walletStatus: WalletStatus.Error,
+      connectFromUser: jest.fn().mockResolvedValue(undefined),
+    };
+    Object.setPrototypeOf(target, Web3AuthChainWallet.prototype);
+    mockWalletRepo.getWallet.mockReturnValueOnce(target).mockReturnValue(mockWallet);
+    render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+    fireEvent.click(screen.getByText('Keplr'));
+    await waitFor(() => expect(screen.getByTestId('error')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Back'));
+    (globalThis.window as any).keplr = {};
+    fireEvent.click(screen.getByText('Keplr'));
+    await waitFor(() => expect(screen.getByTestId('connecting').textContent).toContain('Keplr'));
+    expect(mockWalletRepo.connect).toHaveBeenCalledWith('keplr-extension');
+  });
+
+  test('observes disconnect rejection after reset unmounts the modal without updating its wallet', async () => {
+    const reset = jest.fn(() => view.unmount());
+    useClientResetMock.mocks.useClientReset.mockReturnValue({ forceCompleteReset: reset });
+    const remote = Promise.withResolvers<void>();
+    const disconnect = jest.fn(() => remote.promise);
+    const setMessage = jest.fn();
+    const setState = jest.fn();
+    mockWalletRepo.current = {
+      ...mockWallet,
+      walletStatus: WalletStatus.Connected,
+      disconnect,
+      setMessage,
+      setState,
+    };
+    const view = render(
+      <TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />
+    );
+    fireEvent.click(screen.getByText('Disconnect'));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(mockSetOpen).toHaveBeenCalledWith(false);
+    expect(screen.queryByTestId('connected')).not.toBeInTheDocument();
+    const error = new globalThis.Error('Network unavailable');
+    await act(async () => remote.reject(error));
+    expect(setMessage).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith('Failed to disconnect wallet:', error);
+    expect(screen.queryByTestId('error')).not.toBeInTheDocument();
+  });
+
+  test.each(['stalls', 'throws'] as const)(
+    'a non-social disconnect that %s cannot block local reset',
+    async outcome => {
+      queryClient.setQueryData(['balance', 'previous-account'], 'private data');
+      const reset = jest.fn(async () => {
+        queryClient.clear();
+        return true;
+      });
+      useClientResetMock.mocks.useClientReset.mockReturnValue({ forceCompleteReset: reset });
+      const remote = Promise.withResolvers<void>();
+      mockWalletRepo.current = {
+        ...mockWallet,
+        walletStatus: WalletStatus.Connected,
+        disconnect: () => {
+          if (outcome === 'throws') throw new globalThis.Error('Relay unavailable');
+          return remote.promise;
+        },
+        setState: jest.fn(),
+      };
+      render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+      try {
+        fireEvent.click(screen.getByText('Disconnect'));
+        await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+        expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+        expect(mockSetOpen).toHaveBeenCalledWith(false);
+      } finally {
+        await act(async () => remote.resolve());
+      }
+    }
+  );
 
   describe('isWalletConnectionError function', () => {
     test('should have TailwindModal component defined', () => {
@@ -323,23 +485,20 @@ describe('TailwindModal', () => {
       // Click disconnect button
       fireEvent.click(screen.getByText('Disconnect'));
 
-      expect(connectedWallet.disconnect).toHaveBeenCalled();
-      expect(mockForceCompleteReset).toHaveBeenCalled();
+      await waitFor(() => expect(connectedWallet.disconnect).toHaveBeenCalled());
+      await waitFor(() => expect(mockForceCompleteReset).toHaveBeenCalled());
     });
 
     test('should handle successful SMS wallet connection', async () => {
-      const mockClient = {
-        setLoginHint: jest.fn(),
-      };
+      const connectFromUser = jest.fn().mockResolvedValue(undefined);
 
       const smsWallet = {
         ...mockWallet,
         walletInfo: { ...mockWallet.walletInfo, prettyName: 'SMS', name: 'sms' },
-        client: mockClient,
+        connectFromUser,
       };
 
-      // Make mockClient an instance of Web3AuthClient for instanceof check
-      Object.setPrototypeOf(mockClient, Web3AuthClient.prototype);
+      Object.setPrototypeOf(smsWallet, Web3AuthChainWallet.prototype);
 
       const smsWalletRepo = {
         ...mockWalletRepo,
@@ -357,8 +516,11 @@ describe('TailwindModal', () => {
       // Test SMS submission
       fireEvent.click(screen.getByText('Submit SMS'));
 
-      expect(mockClient.setLoginHint).toHaveBeenCalledWith('+1234567890');
-      expect(smsWalletRepo.connect).toHaveBeenCalledWith('sms');
+      expect(connectFromUser).toHaveBeenCalledWith(
+        '+1234567890',
+        expect.objectContaining({ prompt: expect.any(Function), onPhase: expect.any(Function) })
+      );
+      expect(smsWalletRepo.connect).not.toHaveBeenCalled();
     });
 
     test('should handle Keplr extension not available', () => {
