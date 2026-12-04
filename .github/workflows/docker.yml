@@ -18,6 +18,8 @@ on:
       - next.config.mjs
       - package.json
       - bun.lock
+      - 'patches/**'
+      - 'lib/web3auth/**'
       - scripts/update-version.js
       - .github/workflows/docker.yml
       - .github/workflows/_docker-build.yml

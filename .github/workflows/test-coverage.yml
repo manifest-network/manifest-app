@@ -28,6 +28,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run tests and generate coverage
         run: bun run test:coverage:lcov
+      - name: Check Web3Auth lifecycle types
+        run: bun run typecheck:web3auth
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

@@ -1,9 +1,9 @@
-import { SignData } from '@cosmos-kit/web3auth';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import React from 'react';
 
 import { LedgerSignModalInner, PromptSignModalInner } from '@/components';
+import { SignData } from '@/lib/web3auth';
 import { clearAllMocks, formatComponent, mockRouter } from '@/tests';
 import { renderWithChainProvider } from '@/tests/render';
 
