@@ -133,7 +133,7 @@
     "dotenv": "18.0.10",
     "eslint": "8.57.0",
     "eslint-config-next": "15.5.29",
-    "eslint-config-prettier": "10.1.1",
+    "eslint-config-prettier": "10.1.9",
     "eslint-plugin-prettier": "5.5.7",
     "prettier": "3.10.1",
     "typescript": "6.0.3"
