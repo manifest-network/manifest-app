@@ -343,6 +343,29 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     return { wallet, chain, adapter: wallet.client as Web3AuthClient };
   };
 
+  class ExtensionChain extends ChainWalletBase {
+    async initClient() {}
+  }
+  class Extension extends MainWalletBase {
+    constructor() {
+      super(
+        { ...web3AuthWalletInfo, name: 'test-extension', prettyName: 'Keplr', mode: 'extension' },
+        ExtensionChain
+      );
+      this.initClient = this.initClient.bind(this);
+    }
+    async initClient() {
+      this.initClientDone({
+        connect: async () => {},
+        getSimpleAccount: async chainId => ({
+          namespace: 'cosmos',
+          chainId,
+          address: 'extension-address',
+        }),
+      });
+    }
+  }
+
   // Keep the real provider, useChain effects, repository and modal views. Only
   // remote authentication, worker transport and unrelated balance data are fake.
   const mountProvider = (wallets: MainWalletBase[], onSubtitle?: (subtitle: string) => void) => {
@@ -1006,8 +1029,8 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       expect(localStorage.getItem(currentWalletKey)).toBeNull();
       expect(screen.getByText('Signing out')).toBeInTheDocument();
       await waitFor(() => expect(client.logout).toHaveBeenCalledTimes(1));
-      expect(clear).not.toHaveBeenCalled();
-      expect(queryClient.getQueryData(['balances', 'user-a'])).toBeDefined();
+      expect(clear).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
       expect(statuses).not.toContain('Connecting');
       // Returning to the list releases the logout view, not remote ownership.
       fireEvent.click(screen.getByRole('button', { name: 'Back to wallet list' }));
@@ -1032,6 +1055,69 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       expect(localStorage.getItem(currentWalletKey)).toBe('web3auth_twitter');
       expect(client.openLogin).toHaveBeenCalledTimes(2);
       expect(reset).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each(['success', 'failure'] as const)(
+    'social sign-out clears immediately and preserves a newer extension cache after remote %s',
+    async outcome => {
+      mockWorkerHandshake();
+      const wallet = new Web3AuthWallet(
+        {
+          ...web3AuthWalletInfo,
+          name: 'web3auth_google',
+          prettyName: 'Google',
+          logo: '/google.svg',
+          options: { ...options, forceType: 'popup' },
+        },
+        new SessionCoordinator()
+      );
+      const { queryClient } = mountProvider([wallet, new Extension()]);
+      await waitFor(() => expect(wallet.client).toBeInstanceOf(Web3AuthClient));
+      fireEvent.click(screen.getByText('Open wallets'));
+      fireEvent.click(screen.getAllByRole('button', { name: /Google/ })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue to Google' }));
+      await screen.findByRole('button', { name: /Disconnect/ });
+      queryClient.setQueryData(['balances', 'user-a'], 'private data');
+      const oldQuery = Promise.withResolvers<string>();
+      const oldFetch = queryClient
+        .fetchQuery({ queryKey: ['pending', 'user-a'], queryFn: () => oldQuery.promise })
+        .catch(() => {});
+      const remote = Promise.withResolvers<void>();
+      client.logout.mockImplementationOnce(async () => {
+        await remote.promise;
+        if (outcome === 'failure') throw new Error('Offline');
+        client.connected = false;
+        client.connection = null;
+        client.status = CONNECTOR_STATUS.READY;
+      });
+      try {
+        fireEvent.click(screen.getByRole('button', { name: /Disconnect/ }));
+        expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+        await waitFor(() => expect(client.logout).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to wallet list' }));
+        fireEvent.click(screen.getByText('Choose extension'));
+        await waitFor(() =>
+          expect(screen.getByTestId('chain-status').textContent).toBe('Connected:test-extension')
+        );
+        queryClient.setQueryData(['balances', 'user-b'], 'new data');
+        await act(async () => {
+          remote.resolve();
+          await wallet.disconnect();
+          await flush();
+        });
+        oldQuery.resolve('late private data');
+        await oldFetch;
+        expect(queryClient.getQueryData(['balances', 'user-a'])).toBeUndefined();
+        expect(queryClient.getQueryData(['pending', 'user-a'])).toBeUndefined();
+        expect(queryClient.getQueryData(['balances', 'user-b'])).toBe('new data');
+        expect(localStorage.getItem(currentWalletKey)).toBe('test-extension');
+        expect(screen.getByTestId('chain-status').textContent).toBe('Connected:test-extension');
+      } finally {
+        remote.resolve();
+        oldQuery.resolve('late private data');
+        await wallet.disconnect();
+      }
     }
   );
 
@@ -1135,28 +1221,6 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
   });
 
   test('real useChain shows saved restoration and a newer extension choice cannot be overwritten', async () => {
-    class ExtensionChain extends ChainWalletBase {
-      async initClient() {}
-    }
-    class Extension extends MainWalletBase {
-      constructor() {
-        super(
-          { ...web3AuthWalletInfo, name: 'test-extension', prettyName: 'Keplr', mode: 'extension' },
-          ExtensionChain
-        );
-        this.initClient = this.initClient.bind(this);
-      }
-      async initClient() {
-        this.initClientDone({
-          connect: async () => {},
-          getSimpleAccount: async chainId => ({
-            namespace: 'cosmos',
-            chainId,
-            address: 'extension-address',
-          }),
-        });
-      }
-    }
     const wallet = makeWallet();
     const extension = new Extension();
     localStorage.setItem(currentWalletKey, wallet.walletName);
@@ -1426,6 +1490,56 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     expect(localStorage.getItem(currentWalletKey)).toBe('keplr-extension');
     await wallet.disconnect();
   });
+
+  test('ordinary restoration cannot supersede an existing selection without a redirect marker', async () => {
+    mockWorkerHandshake();
+    const wallet = makeWallet();
+    localStorage.setItem(currentWalletKey, 'keplr-extension');
+    restoreSession();
+    await wallet.initClient();
+    expect(await wallet.restore()).toBe(false);
+    expect((wallet.client as Web3AuthClient).ready).toBe(false);
+    expect(localStorage.getItem(currentWalletKey)).toBe('keplr-extension');
+    await wallet.disconnect();
+  });
+
+  test.each(['saved', 'redirect'] as const)(
+    'an absent %s restoration preserves another selection without starting logout',
+    async origin => {
+      const wallet = makeWallet();
+      localStorage.setItem(currentWalletKey, 'leap-extension');
+      if (origin === 'redirect') localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, 'google');
+      await wallet.initClient();
+      expect(await wallet.restore()).toBe(false);
+      expect(localStorage.getItem(currentWalletKey)).toBe('leap-extension');
+      expect(localStorage.getItem(logoutKey(options))).toBeNull();
+      expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBeNull();
+      expect(client.logout).not.toHaveBeenCalled();
+      expect(client.init).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test.each(['keplr-extension', 'keplr-walletconnect'])(
+    'a redirect restoration yields to a new %s selection while initialization is pending',
+    async selection => {
+      mockWorkerHandshake();
+      const wallet = makeWallet();
+      localStorage.setItem(currentWalletKey, 'leap-extension');
+      localStorage.setItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY, 'google');
+      window.location.hash = 'sessionId=new-session';
+      const init = Promise.withResolvers<void>();
+      client.init.mockImplementationOnce(() => init.promise);
+      const restoration = wallet.initClient();
+      await flush();
+      localStorage.setItem(currentWalletKey, selection);
+      client.completeConnection();
+      init.resolve();
+      await restoration;
+      expect((wallet.client as Web3AuthClient).ready).toBe(false);
+      expect(localStorage.getItem(currentWalletKey)).toBe(selection);
+      await wallet.disconnect();
+    }
+  );
 
   test('active chains missing from saved accounts do not remain restoring', async () => {
     mockWorkerHandshake();
@@ -1806,29 +1920,56 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     expect(next.ready).toBe(true);
   });
 
-  test('a mobile login after disconnect restores its new redirect callback', async () => {
-    localStorage.setItem(logoutKey(options), 'true');
-    const navigation = Promise.withResolvers<Connection>();
-    client.openLogin.mockImplementationOnce(() => navigation.promise);
-    const leavingPage = loginBrowserSession(true, options, loginRequest('google'), new Attempt());
-    await flush();
-    expect(client.openLogin).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(logoutKey(options))).toBeNull();
-    expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBe('google');
-    // Simulate a new document, where the redirect promise never settled.
-    restoreSession();
-    mockWorkerHandshake();
-    const returned = makeWallet();
-    window.location.hash = new URLSearchParams({
-      b64Params: Buffer.from(JSON.stringify({ sessionId: 'new-session' })).toString('base64'),
-    }).toString();
-    await returned.initClient();
-    expect((returned.client as Web3AuthClient).ready).toBe(true);
-    expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBeNull();
-    expect(client.openLogin).toHaveBeenCalledTimes(1);
-    navigation.resolve(connection);
-    await leavingPage;
-  });
+  test.each([null, 'leap-extension', 'cosmostation-extension', 'keplr-walletconnect'])(
+    'a mobile login restores its new redirect callback over stale selection %s',
+    async selection => {
+      if (selection) localStorage.setItem(currentWalletKey, selection);
+      localStorage.setItem(logoutKey(options), 'true');
+      const navigation = Promise.withResolvers<Connection>();
+      client.openLogin.mockImplementationOnce(() => navigation.promise);
+      const leavingPage = loginBrowserSession(true, options, loginRequest('google'), new Attempt());
+      await flush();
+      expect(client.openLogin).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(logoutKey(options))).toBeNull();
+      expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBe('google');
+      // Simulate a new document, where the redirect promise never settled.
+      restoreSession();
+      mockWorkerHandshake();
+      const returned = makeWallet();
+      const manager = new WalletManager(
+        [defaultChain],
+        [returned],
+        new Logger('NONE'),
+        false,
+        false,
+        [],
+        []
+      );
+      const chain = returned.getChainWallet(defaultChain.chain_name)!;
+      chain.activate();
+      window.location.hash = new URLSearchParams({
+        b64Params: Buffer.from(JSON.stringify({ sessionId: 'new-session' })).toString('base64'),
+      }).toString();
+      try {
+        await manager.onMounted();
+        expect((returned.client as Web3AuthClient).ready).toBe(true);
+        expect(chain.isWalletConnected).toBe(true);
+        expect(chain.address).toBe('test-address');
+        expect(localStorage.getItem(currentWalletKey)).toBe(returned.walletName);
+        expect(localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY)).toBeNull();
+        expect(localStorage.getItem(logoutKey(options))).toBeNull();
+        expect(client.logout).not.toHaveBeenCalled();
+        expect(client.openLogin).toHaveBeenCalledTimes(1);
+      } finally {
+        manager.onUnmounted();
+        // The two documents share this SDK fixture; settle the departed document
+        // without letting its result mask a return-path assertion failure.
+        client.completeConnection();
+        navigation.resolve(connection);
+        await leavingPage;
+      }
+    }
+  );
 
   test('switching methods through Cosmos Kit waits for the old remote logout', async () => {
     mockWorkerHandshake();

@@ -286,23 +286,33 @@ describe('TailwindModal', () => {
     expect(mockWalletRepo.connect).toHaveBeenCalledWith('keplr-extension');
   });
 
-  test('handles disconnect rejection and still resets local state', async () => {
-    const reset = jest.fn();
+  test('observes disconnect rejection after reset unmounts the modal without updating its wallet', async () => {
+    const reset = jest.fn(() => view.unmount());
     useClientResetMock.mocks.useClientReset.mockReturnValue({ forceCompleteReset: reset });
-    const disconnect = jest.fn().mockRejectedValue(new globalThis.Error('Network unavailable'));
+    const remote = Promise.withResolvers<void>();
+    const disconnect = jest.fn(() => remote.promise);
     const setMessage = jest.fn();
+    const setState = jest.fn();
     mockWalletRepo.current = {
       ...mockWallet,
       walletStatus: WalletStatus.Connected,
       disconnect,
       setMessage,
-      setState: jest.fn(),
+      setState,
     };
-    render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+    const view = render(
+      <TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />
+    );
     fireEvent.click(screen.getByText('Disconnect'));
-    await waitFor(() => expect(setMessage).toHaveBeenCalledWith('Network unavailable'));
-    expect(reset).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('error')).toBeInTheDocument();
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(mockSetOpen).toHaveBeenCalledWith(false);
+    expect(screen.queryByTestId('connected')).not.toBeInTheDocument();
+    const error = new globalThis.Error('Network unavailable');
+    await act(async () => remote.reject(error));
+    expect(setMessage).not.toHaveBeenCalled();
+    expect(setState).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith('Failed to disconnect wallet:', error);
+    expect(screen.queryByTestId('error')).not.toBeInTheDocument();
   });
 
   test.each(['stalls', 'throws'] as const)(

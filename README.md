@@ -62,15 +62,20 @@ The modal uses a discriminated union for preparation, Continue, interaction, wal
 Continue button opens the popup directly from a fresh click; cancelling revokes that continuation. Every explicit popup-blocked failure offers a fresh Continue using the same SDK instance, with guidance to allow popups. Auth connector readiness is checked separately from SDK readiness, and a login must synchronously acknowledge startup with the pinned SDK’s `CONNECTING` event before it can own interaction.
 An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration reports that the user must sign in again; SDK cached-connector clearing means reload alone need not rehydrate it. Login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
+Redirect restoration may replace the saved selection present at its start, including a removed
+wallet, but yields to a different selection made while it is pending. An absent session does
+not initiate logout or create a logout marker.
 A popup closed by its user is a typed cancellation. After failed initialization, an empty Auth
 object is not evidence of sign-out: it may not have read storage yet. Sign-out only proceeds
 when the failed SDK still exposes a connected or nonempty Auth session to clear.
 Temporary wallet-key bytes and failed handshake keys are zeroed. The adapter does not advertise
 ADR-36 `signArbitrary`, which the existing worker's chain-bound signer cannot fulfill.
-The modal clears React Query data when social logout settles, including a reported remote
-failure, without remounting `ChainProvider`. Cancelling a pending login completes locally for
+The modal clears React Query data synchronously at local social sign-out, without remounting
+`ChainProvider`. Old query responses cannot repopulate the cache, and late remote logout cannot
+clear a newer wallet's data. Cancelling a pending login completes locally for
 every disconnect caller while the coordinator retains unfinished SDK cleanup. Other wallets'
 local reset starts independently of remote disconnect so a stalled relay cannot block it.
+Failures after that reset are logged without updating the unmounted modal or its old wallet.
 
 Remote session clearing has a 75-second observation deadline in both login and logout.
 This accommodates one 60-second HTTP timeout, not the whole SDK logout: an in-flight token
@@ -129,7 +134,9 @@ Keep the existing Web3Auth client ID, Sapphire network, and dashboard connection
 when upgrading so existing users retain their wallet addresses. This v10-to-v11 upgrade needs
 no dashboard changes. Before deployment, smoke-test social login, session restoration, signing,
 logout/account switching, and mobile redirect login (including email/SMS) with the existing
-project. Also verify that opening the app with an expired or pre-upgrade session does not
+project. Include a redirect return with a stale Leap, Cosmostation, or WalletConnect selection,
+then a return where another wallet is selected while restoration is pending. Also verify that
+opening the app with an expired or pre-upgrade session does not
 navigate away until the user selects a login method.
 
 ### .env

@@ -463,11 +463,11 @@ export const TailwindModal: React.FC<
               onReturn={onReturnToWalletList}
               disconnect={async () => {
                 if (current instanceof Web3AuthChainWallet) {
-                  try {
-                    await logout(current);
-                  } finally {
-                    queryClient.clear();
-                  }
+                  const remote = logout(current);
+                  // Signing is revoked synchronously. Clear the old account now;
+                  // remote completion must not clear a newer wallet's queries.
+                  queryClient.clear();
+                  await remote;
                   return;
                 }
                 onCloseModal();
@@ -479,11 +479,9 @@ export const TailwindModal: React.FC<
                     Promise.resolve().then(forceCompleteReset),
                   ]);
                 } catch (error) {
-                  current?.setState(State.Error);
-                  current?.setMessage(
-                    error instanceof globalThis.Error ? error.message : String(error)
-                  );
-                  setCurrentView(ModalView.Error);
+                  // Reset remounts the provider and closes this modal. Observe
+                  // the rejection without writing to its orphaned wallet/UI.
+                  console.error('Failed to disconnect wallet:', error);
                 }
               }}
               name={currentWalletData?.prettyName!}

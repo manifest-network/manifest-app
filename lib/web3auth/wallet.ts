@@ -23,6 +23,9 @@ import {
 
 type WalletInfo = Wallet & { options: Web3AuthClientOptions };
 const currentWalletKey = 'cosmos-kit@2:core//current-wallet';
+type RestorationOrigin =
+  | { readonly kind: 'saved' }
+  | { readonly kind: 'redirect'; readonly previousSelection: string | null };
 
 export class Web3AuthChainWallet extends ChainWalletBase {
   readonly #connections = new Set<Attempt>();
@@ -213,6 +216,14 @@ export class Web3AuthWallet extends MainWalletBase {
     if (!this.#restoration) {
       const attempt = new Attempt();
       this.#restoreAttempt = attempt;
+      // A redirect is an explicit login that predates this document. Its marker
+      // may supersede the selection left by that document, but grants no right
+      // to overwrite a different selection made while restoration is pending.
+      const origin: RestorationOrigin =
+        localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY) ===
+        this.walletInfo.options.loginProvider
+          ? { kind: 'redirect', previousSelection: localStorage.getItem(currentWalletKey) }
+          : { kind: 'saved' };
       const preparation = client.restore();
       for (const wallet of [this, ...this.getChainWalletList()]) {
         wallet.setState(State.Pending);
@@ -221,16 +232,20 @@ export class Web3AuthWallet extends MainWalletBase {
       this.#restoration = preparation
         .then(async result => {
           attempt.check();
-          const selection = localStorage.getItem(currentWalletKey);
-          if (selection && selection !== this.walletName) {
-            void this.disconnect();
-            return false;
-          }
           if (result.kind === 'absent') {
             this.#clearSavedSelection();
             for (const wallet of [this, ...this.getChainWalletList(false)]) wallet.reset();
             if (!this.#quietAbsence)
               this.#showError(new Error('Your login session has expired. Please log in again.'));
+            return false;
+          }
+          const selection = localStorage.getItem(currentWalletKey);
+          if (
+            selection &&
+            selection !== this.walletName &&
+            (origin.kind !== 'redirect' || selection !== origin.previousSelection)
+          ) {
+            void this.disconnect();
             return false;
           }
           if (
