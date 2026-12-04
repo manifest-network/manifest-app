@@ -15,6 +15,7 @@ import {
   LoginCancelledError,
   type LoginRequest,
   type PopupPrompt,
+  SignInError,
   type Web3AuthClientOptions,
   asError,
 } from './types';
@@ -307,23 +308,23 @@ export async function restoreBrowserSession<T>(
   options: Web3AuthClientOptions,
   attempt: Attempt,
   consume: (session: AuthorizedSession) => Promise<T>
-): Promise<{ kind: 'absent' } | { kind: 'present'; value: T }> {
+): Promise<{ kind: 'absent' } | { kind: 'suppressed' } | { kind: 'present'; value: T }> {
   if (localStorage.getItem(logoutKey(options))) {
-    // No SDK initialization is needed, so represent absence without a login client.
-    return { kind: 'absent' };
+    // Local suppression is not proof of remote absence: a prior sign-out may
+    // have failed. An explicit disconnect must still verify/clear that session.
+    return { kind: 'suppressed' };
   }
   return withBrowserSession(isMobile, options, attempt, 'restore', async resources => {
     const { sdk } = resources;
     if (!sdk.connected) {
-      if (storedAuthSession(sdk))
-        throw new Error('Unable to restore the saved login session. Please sign in again.');
+      if (storedAuthSession(sdk)) throw new SignInError('restore');
       return { kind: 'absent' };
     }
     const session = await AuthorizedSession.from(resources);
     if (session.userInfo.authConnection !== options.loginProvider) {
-      throw new Error(
-        'The saved session belongs to a different login method. Please connect again.'
-      );
+      if (localStorage.getItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY) === options.loginProvider)
+        localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
+      throw new SignInError('method-mismatch');
     }
     return { kind: 'present', value: await consume(session) };
   });

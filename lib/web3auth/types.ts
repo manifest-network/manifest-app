@@ -18,7 +18,7 @@ export type LoginRequest =
 
 export function loginRequest(provider: AUTH_CONNECTION_TYPE, hint?: string): LoginRequest {
   if (provider === 'email_passwordless' || provider === 'sms_passwordless') {
-    if (!hint?.trim()) throw new Error('Enter your email or phone number to log in.');
+    if (!hint?.trim()) throw new SignInError('login-hint');
     return { kind: 'passwordless', provider, hint: hint.trim() as LoginHint };
   }
   return { kind: 'social', provider };
@@ -38,7 +38,8 @@ export type Web3AuthClientOptions = {
   promptSign: PromptSign;
 };
 
-export type RestoreResult = { readonly kind: 'restored' } | { readonly kind: 'absent' };
+export type RestoreResult =
+  { readonly kind: 'restored' } | { readonly kind: 'absent' } | { readonly kind: 'busy' };
 export type LogoutResult =
   | { readonly kind: 'disconnected' }
   | { readonly kind: 'cancelled' }
@@ -48,12 +49,46 @@ export type LogoutResult =
       readonly recovery: 'retry' | 'wait-or-reload';
     };
 
-export function logoutFailureMessage(
+export function logoutFailureError(
   result: Extract<LogoutResult, { kind: 'remote-error' }>
-): string {
-  return result.recovery === 'wait-or-reload'
-    ? 'Disconnected on this device. Remote sign-out is still pending. Please wait and retry, or reload this page before signing in.'
-    : 'Disconnected on this device. Remote sign-out could not finish. Reconnect to finish signing out before signing in again.';
+): SignInError {
+  return new SignInError(result.recovery === 'wait-or-reload' ? 'logout-wait' : 'logout-retry');
+}
+
+const signInMessages = {
+  busy: 'Another sign-in is using this session. Please wait and try again.',
+  expired: 'Your login session has expired. Please log in again.',
+  'redirect-rejected': 'Login was not completed. Please try again.',
+  'method-mismatch': 'The saved session belongs to a different login method. Please connect again.',
+  restore: 'Unable to restore the saved login session. Please sign in again.',
+  'login-hint': 'Enter your email or phone number to log in.',
+  'popup-retry': 'Please try signing in again to open the login window.',
+  'popup-allow': 'Allow popups for this site and try signing in again.',
+  'other-login': 'Another sign-in is still finishing. Close its window and try again.',
+  'initialization-pending':
+    'Sign-in is still preparing. Please wait and retry, or reload this page.',
+  'cancellation-pending':
+    'The previous sign-in is still closing. Please wait and retry, or reload this page.',
+  'logout-pending':
+    'Remote logout is still pending. Please wait and retry, or reload this page before signing in.',
+  'logout-wait':
+    'Disconnected on this device. Remote sign-out is still pending. Please wait and retry, or reload this page before signing in.',
+  'logout-retry':
+    'Disconnected on this device. Remote sign-out could not finish. Reconnect to finish signing out before signing in again.',
+} as const;
+
+// Only application-owned wording can pass through to the wallet UI. SDK errors
+// retain their original details in diagnostics, never in the error headline.
+export class SignInError extends Error {
+  constructor(readonly code: keyof typeof signInMessages) {
+    super(signInMessages[code]);
+  }
+}
+
+export function signInErrorMessage(error: unknown): string {
+  if (error instanceof SignInError) return error.message;
+  console.error('Web3Auth sign-in failed:', error);
+  return 'Unable to complete sign-in. Please try again.';
 }
 
 // The UI presents this one-shot continuation and returns a way to dismiss it.

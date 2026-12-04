@@ -16,9 +16,11 @@ import {
   LoginCancelledError,
   type LoginInteraction,
   type LoginRequest,
+  SignInError,
   type Web3AuthClientOptions,
   asError,
   loginRequest,
+  signInErrorMessage,
 } from './types';
 
 type WalletInfo = Wallet & { options: Web3AuthClientOptions };
@@ -98,6 +100,7 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       this.setState(State.Pending);
       const result = await preparation;
       attempt.check();
+      if (result?.kind === 'busy') throw new SignInError('busy');
       if (result?.kind === 'absent') {
         if (this.mainWallet?.state === State.Error) {
           this.setState(State.Error);
@@ -129,7 +132,7 @@ export class Web3AuthChainWallet extends ChainWalletBase {
       this.#clearSavedSelection();
       return;
     }
-    super.setError(error);
+    super.setError(new Error(signInErrorMessage(error)));
   }
   override async update(options = { connect: true }): Promise<void> {
     const attempt = new Attempt();
@@ -181,9 +184,10 @@ export class Web3AuthWallet extends MainWalletBase {
   }
 
   #showError(error: Error): void {
+    const message = signInErrorMessage(error);
     for (const wallet of [this, ...this.getChainWalletList(false)]) {
       wallet.setState(State.Error);
-      wallet.setMessage(error.message);
+      wallet.setMessage(message);
     }
   }
   #clearSavedSelection(): void {
@@ -232,11 +236,15 @@ export class Web3AuthWallet extends MainWalletBase {
       this.#restoration = preparation
         .then(async result => {
           attempt.check();
+          if (result.kind === 'busy') {
+            this.#restoration = undefined;
+            this.#showError(new SignInError('busy'));
+            return false;
+          }
           if (result.kind === 'absent') {
             this.#clearSavedSelection();
             for (const wallet of [this, ...this.getChainWalletList(false)]) wallet.reset();
-            if (!this.#quietAbsence)
-              this.#showError(new Error('Your login session has expired. Please log in again.'));
+            if (!this.#quietAbsence) this.#showError(new SignInError('expired'));
             return false;
           }
           const selection = localStorage.getItem(currentWalletKey);
@@ -311,8 +319,8 @@ export class Web3AuthWallet extends MainWalletBase {
     const callback = getHashQueryParams();
     if (callback.error) {
       getHashQueryParams(true);
-      localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
-      this.#showError(new Error('Login was not completed. Please try again.'));
+      this.#clearSavedSelection();
+      this.#showError(new SignInError('redirect-rejected'));
       return;
     }
     // An empty URL can be Back from OAuth, or retry after SDK consumed a callback.

@@ -545,7 +545,7 @@ export const TailwindModal: React.FC<
         case ModalView.Error:
           return (
             <Error
-              currentWalletName={currentWalletName ?? ''}
+              currentWalletName={currentWalletData?.prettyName ?? ''}
               message={current?.message}
               onClose={onCloseModal}
               onReturn={onReturnToWalletList}
@@ -611,7 +611,16 @@ export const TailwindModal: React.FC<
   return (
     <Portal>
       <Transition.Root show={isOpen}>
-        <Dialog as="div" className="relative z-50" onClose={onCloseModal}>
+        <Dialog
+          as="div"
+          className="relative z-50"
+          onClose={() => {
+            // Escape/backdrop are incidental while OAuth owns a separate window.
+            // Explicit Back/Close controls still cancel the owned login.
+            if (operation.kind === 'login' && operation.stage.kind === 'interactive') return;
+            onCloseModal();
+          }}
+        >
           <div className="fixed inset-0">
             <Transition.Child
               as={Fragment}

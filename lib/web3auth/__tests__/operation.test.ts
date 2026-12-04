@@ -13,6 +13,30 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
+test('releasing a failed restore cannot release its still-draining SDK initialization', async () => {
+  const coordinator = new SessionCoordinator();
+  const old = { dispose: jest.fn() };
+  const next = { dispose: jest.fn() };
+  const pending = Promise.withResolvers<void>();
+  const failure = new UnsettledSessionError('initialization', pending.promise);
+  await coordinator
+    .prepare(old, 'restore', new Attempt(), async () => {
+      throw failure;
+    })
+    .catch(() => {});
+  coordinator.releaseFailedRestore(old);
+  const start = jest.fn(async () => {});
+  try {
+    await expect(coordinator.prepare(next, 'login', new Attempt(), start)).rejects.toBe(failure);
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve();
+    await flush();
+  }
+  await coordinator.prepare(next, 'login', new Attempt(), start);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 test.each(['fulfilled', 'rejected'] as const)(
   'a short cancellation drain that is %s advances the waiting login',
   async outcome => {

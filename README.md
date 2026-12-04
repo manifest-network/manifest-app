@@ -36,14 +36,18 @@ The lifecycle contract is explicit:
 
 | Operation       | Owner and outcome                                                                                                                                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Restore         | Never opens OAuth. Returns `restored` or `absent`; surfaced initialization/transport failures remain errors. An upstream refresh failure can clear the Auth session (see below).                                                             |
+| Restore         | Never opens OAuth. Returns `restored`, `absent`, or `busy`; another owner's session is not evidence of expiry. Initialization/transport failures remain errors. An upstream refresh failure can clear the Auth session (see below).          |
 | Login           | Requires a typed social request or a validated passwordless hint. The SDK owns popup/OTP completion; the modal has no competing timeout.                                                                                                     |
 | Dismiss restore | Hides progress only; the saved-session restore continues. Back explicitly cancels it and signs out; the view explains this.                                                                                                                  |
 | Cancel          | Immediately invalidates local signing. An open popup keeps ownership until the SDK settles; late success is logged out. A pending redirect reloads the document to discard the abandoned SDK.                                                |
 | Disconnect      | Clears local selection, pending publication, and signing before remote I/O; remote completion cannot reset a newer selection. Remote failure is reported separately, and a persisted logout marker prevents silently restoring that session. |
 | Change account  | One coordinator shared by all eight methods invalidates the previous signer and serializes SDK operations. A new email/SMS hint starts fresh authentication; SDK profile text is never compared against the typed hint after OTP.            |
 
-The client state is a discriminated union: only `ready` owns a `SigningSession`. Worker keys and
+The client state is a discriminated union: only `ready` owns a `SigningSession`. A confirmed
+`absent` state skips remote logout, including when Cosmos Kit disconnects an expired wallet before
+switching methods. Unknown or failed initialization, and restoration suppressed by a local logout
+marker, remain distinct and still verify sign-out.
+Worker keys and
 ownership use JavaScript `#private` fields, retaining runtime privacy as well as compile-time
 checks. Only an
 `AuthorizedSession`, constructed after validating the SDK state and provider, can prepare a
@@ -65,6 +69,11 @@ A mobile login clears the previous logout marker before navigation so its new ca
 Redirect restoration may replace the saved selection present at its start, including a removed
 wallet, but yields to a different selection made while it is pending. An absent session does
 not initiate logout or create a logout marker.
+A deterministic method mismatch clears only that method's redirect marker. A settled unsuccessful
+restore releases coordinator ownership so the valid saved method can restore; a pending SDK drain
+keeps ownership. Busy restoration preserves the saved selection and remains retryable.
+A rejected redirect clears its own selection so Cosmos Kit cannot replace the cancellation notice
+with an expiry message.
 A popup closed by its user is a typed cancellation. After failed initialization, an empty Auth
 object is not evidence of sign-out: it may not have read storage yet. Sign-out only proceeds
 when the failed SDK still exposes a connected or nonempty Auth session to clear.
@@ -76,6 +85,9 @@ clear a newer wallet's data. Cancelling a pending login completes locally for
 every disconnect caller while the coordinator retains unfinished SDK cleanup. Other wallets'
 local reset starts independently of remote disconnect so a stalled relay cannot block it.
 Failures after that reset are logged without updating the unmounted modal or its old wallet.
+While a login popup is interactive, Escape and backdrop clicks are ignored; explicit Back/Close
+controls still cancel. Web3Auth error headlines use typed application messages or generic retry
+guidance, with original SDK errors kept in diagnostics. The error view uses the wallet's display name.
 
 Remote session clearing has a 75-second observation deadline in both login and logout.
 This accommodates one 60-second HTTP timeout, not the whole SDK logout: an in-flight token

@@ -11,6 +11,7 @@ import {
   type LoginRequest,
   type LogoutResult,
   type RestoreResult,
+  SignInError,
   type Web3AuthClientOptions,
   loginRequest,
 } from '@/lib/web3auth/types';
@@ -21,6 +22,14 @@ declare const provider: IProvider;
 declare const userInfo: UserInfo;
 declare const restored: RestoreResult;
 declare const client: Web3AuthClient;
+
+// @ts-expect-error Raw SDK prose cannot be marked as application-owned wording.
+new SignInError('Wallet connector is not ready yet');
+if (restored.kind !== 'restored') {
+  // @ts-expect-error Failure to restore may mean busy; it does not establish absence.
+  const absence: Extract<RestoreResult, { kind: 'absent' }> = restored;
+  void absence;
+}
 
 // @ts-expect-error ADR-36 is not supported by the worker's chain-bound signer.
 client.signArbitrary('chain', 'address', 'message');

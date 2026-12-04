@@ -54,7 +54,9 @@ const restoreBrowserSession = async (
   attempt: Attempt
 ) => {
   const result = await consumeRestore(mobile, options, attempt, snapshot);
-  return result.kind === 'absent' ? result : { kind: 'present' as const, session: result.value };
+  return result.kind !== 'present'
+    ? { kind: 'absent' as const }
+    : { kind: 'present' as const, session: result.value };
 };
 
 // Use the installed SDK's connector, provider, event forwarding and logout.

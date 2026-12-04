@@ -5,7 +5,7 @@ import {
   type LoginPhase,
   type PopupPromptReason,
   asError,
-  logoutFailureMessage,
+  logoutFailureError,
 } from '@/lib/web3auth/types';
 
 type LoginStage =
@@ -78,7 +78,7 @@ export function useWeb3AuthOperation() {
             wallet.client instanceof Web3AuthClient &&
             wallet.client.logoutResult.kind === 'remote-error'
           )
-            wallet.setError(new Error(logoutFailureMessage(wallet.client.logoutResult)));
+            wallet.setError(logoutFailureError(wallet.client.logoutResult));
         })
         .catch(error => {
           console.error('Wallet disconnect failed:', error);

@@ -1,4 +1,4 @@
-import { LoginCancelledError, type LoginPhase } from './types';
+import { LoginCancelledError, type LoginPhase, SignInError } from './types';
 
 export class Attempt {
   readonly #controller = new AbortController();
@@ -56,20 +56,12 @@ export class Attempt {
 
 // A deadline is not proof that an unabortable SDK mutation stopped. This error
 // carries the outstanding work so the coordinator cannot grant a new owner.
-export class UnsettledSessionError extends Error {
+export class UnsettledSessionError extends SignInError {
   constructor(
     readonly reason: 'initialization' | 'cancellation' | 'logout',
     readonly settled: Promise<unknown>
   ) {
-    super(
-      {
-        initialization: 'Sign-in is still preparing. Please wait and retry, or reload this page.',
-        cancellation:
-          'The previous sign-in is still closing. Please wait and retry, or reload this page.',
-        logout:
-          'Remote logout is still pending. Please wait and retry, or reload this page before signing in.',
-      }[reason]
-    );
+    super(`${reason}-pending`);
     // Ownership may be inspected by direct callers as well as a coordinator.
     // Observe rejection now; callers still receive the original settled promise.
     void settled.catch(() => {});
@@ -152,7 +144,7 @@ export class SessionCoordinator {
         this.#state.attempt.phase === 'interactive' &&
         !(kind === 'logout' && this.#state.owner === owner)
       ) {
-        throw new Error('Another sign-in is still finishing. Close its window and try again.');
+        throw new SignInError('other-login');
       }
       await this.#state.done;
       attempt.check();
@@ -187,6 +179,11 @@ export class SessionCoordinator {
 
   belongsToAnother(owner: SessionOwner): boolean {
     return this.#state.owner !== undefined && this.#state.owner !== owner;
+  }
+
+  releaseFailedRestore(owner: SessionOwner): void {
+    // Only settled work may release ownership. A timeout still owns its drain.
+    if (this.#state.kind === 'idle' && this.#state.owner === owner) this.#state = { kind: 'idle' };
   }
 }
 

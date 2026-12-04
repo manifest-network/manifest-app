@@ -1,5 +1,5 @@
 import { Attempt } from './operation';
-import { type PopupPrompt, type PopupPromptReason, asError } from './types';
+import { type PopupPrompt, type PopupPromptReason, SignInError, asError } from './types';
 
 export async function openWithUserActivation<T>(
   open: () => Promise<T>,
@@ -15,12 +15,12 @@ export async function openWithUserActivation<T>(
       // Non-browser callers may not expose the activation API. Browser UI callers
       // always supply a prompt, including browsers without that API.
       if (navigator.userActivation && !navigator.userActivation.isActive)
-        throw new Error('Please try signing in again to open the login window.');
+        throw new SignInError('popup-retry');
       return await open();
     } catch (error) {
       if (!/popup.*block|block.*popup/i.test(asError(error).message)) throw error;
       attempt.check();
-      if (!prompt) throw new Error('Allow popups for this site and try signing in again.');
+      if (!prompt) throw new SignInError('popup-allow');
       // Every blocked popup gets another one-shot click, including a blocked
       // Continue. Never retry OAuth automatically or expose SDK developer text.
       needsClick = true;
