@@ -62,6 +62,11 @@ The modal uses a discriminated union for preparation, Continue, interaction, wal
 Continue button opens the popup directly from a fresh click; cancelling revokes that continuation. Every explicit popup-blocked failure offers a fresh Continue using the same SDK instance, with guidance to allow popups. Auth connector readiness is checked separately from SDK readiness, and a login must synchronously acknowledge startup with the pinned SDK’s `CONNECTING` event before it can own interaction.
 An Auth `sessionId` is live even when the SDK connector is disconnected. Restoration reports that the user must sign in again; SDK cached-connector clearing means reload alone need not rehydrate it. Login/logout must clear it and verify removal before proceeding.
 A mobile login clears the previous logout marker before navigation so its new callback can restore.
+A popup closed by its user is a typed cancellation. After failed initialization, an empty Auth
+object is not evidence of sign-out: it may not have read storage yet. Sign-out only proceeds
+when the failed SDK still exposes a connected or nonempty Auth session to clear.
+Temporary wallet-key bytes and failed handshake keys are zeroed. The adapter does not advertise
+ADR-36 `signArbitrary`, which the existing worker's chain-bound signer cannot fulfill.
 
 Remote session clearing has a 75-second observation deadline in both login and logout.
 This accommodates one 60-second HTTP timeout, not the whole SDK logout: an in-flight token
@@ -76,8 +81,9 @@ the same SDK scope; it never initializes another SDK just to discover what was c
 A 60-second initialization deadline stops observation, not the SDK. The scope keeps Auth
 alive to save a consumed redirect callback, and the coordinator retains ownership until
 initialization settles. This applies even without a redirect callback: the SDK exposes no
-reliable cancellation boundary. Retries during cancellation show a distinct wait/reload error,
-never a quiet cancellation. A late result cannot publish a signer. Cancellation and an explicit
+reliable cancellation boundary. Retries during cancellation wait up to ten seconds for cleanup, then continue through a fresh
+Continue click. If cleanup stays pending, they show a distinct wait/reload error. The coordinator
+retains the timed-out attempt so a later explicit sign-out can still revoke it and clear a late session. A late result cannot publish a signer. Cancellation and an explicit
 sign-out retain their intent to clear that result before releasing ownership. A permanently stalled operation requires a reload.
 
 SDK resources belong to an explicit scope, released after worker handoff, absence, settled
@@ -85,7 +91,8 @@ initialization failure/cancellation, and logout. Cleanup retains connector refer
 late connector initialization triggers cleanup again. One upstream exception remains: WsEmbed
 can append a hidden wallet-services iframe after cleanup if favicon metadata was still loading.
 We accept that resource leak until reload rather than patch this transitive dependency or
-rely on its private initialization promise. Offline, the iframe may never signal readiness.
+rely on its private initialization promise. Its pending message listener also remains. Offline,
+the iframe may never signal readiness.
 Cleanup therefore does not guarantee release of every iframe. Auth initialization is observed separately
 from SDK READY, which another connector can emit early. Private-key reads and worker handshakes
 race local cancellation; a late response cannot grant signing authority. Both wallet controls
@@ -106,7 +113,9 @@ Dependabot holds version updates for Web3Auth and its Cosmos Kit dependency fami
 the pins and both Cosmos Kit patches together, then validate lifecycle and browser flows.
 Whether the `update-types` ignore rules still permit security update PRs has not been verified.
 Monitor Dependabot security alerts and review security fixes manually; do not rely on automated
-PRs for these held packages.
+PRs for these held packages. After merge, trigger a version update for an unrelated package and
+verify that Dependabot preserves `patchedDependencies` and produces an installable `bun.lock`;
+that updater/patch interaction has not yet been validated.
 
 The coordinator serializes operations within one tab. Simultaneous authentication changes in
 multiple tabs still share SDK storage and require separate browser validation.

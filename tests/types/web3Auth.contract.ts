@@ -22,6 +22,9 @@ declare const userInfo: UserInfo;
 declare const restored: RestoreResult;
 declare const client: Web3AuthClient;
 
+// @ts-expect-error ADR-36 is not supported by the worker's chain-bound signer.
+client.signArbitrary('chain', 'address', 'message');
+
 // @ts-expect-error Readiness is derived from owned signing resources, never set independently.
 client.ready = true;
 

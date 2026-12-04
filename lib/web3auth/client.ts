@@ -1,6 +1,5 @@
 import type { Chain } from '@chain-registry/types';
 import type { DappEnv, WalletClient } from '@cosmos-kit/core';
-import { makeADR36AminoSignDoc } from '@keplr-wallet/cosmos';
 
 import { Attempt, SessionCoordinator, UnsettledSessionError } from './operation';
 import {
@@ -213,12 +212,5 @@ export class Web3AuthClient implements WalletClient {
   }
   getOfflineSignerDirect(chainId: string) {
     return this.getOfflineSigner(chainId);
-  }
-  async signArbitrary(chainId: string, signer: string, data: string | Uint8Array) {
-    const { signature } = await this.getOfflineSigner(chainId).signAmino(
-      signer,
-      makeADR36AminoSignDoc(signer, data)
-    );
-    return signature;
   }
 }

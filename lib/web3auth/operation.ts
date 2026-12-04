@@ -3,6 +3,7 @@ import { LoginCancelledError, type LoginPhase } from './types';
 export class Attempt {
   readonly #controller = new AbortController();
   #phase: LoginPhase = 'preparing';
+  #cancellation: 'none' | 'cancel' | 'logout' = 'none';
   constructor(private readonly onPhase?: (phase: LoginPhase) => void) {}
   get phase(): LoginPhase {
     return this.#phase;
@@ -23,7 +24,12 @@ export class Attempt {
   get signal(): AbortSignal {
     return this.#controller.signal;
   }
-  cancel(): void {
+  get cancellation(): 'none' | 'cancel' | 'logout' {
+    return this.#cancellation;
+  }
+  cancel(intent: 'cancel' | 'logout' = 'cancel'): void {
+    // Explicit sign-out strengthens an earlier cancellation; it cannot be undone.
+    if (this.#cancellation !== 'logout') this.#cancellation = intent;
     this.#controller.abort(new LoginCancelledError());
   }
   check(): void {
@@ -73,9 +79,10 @@ export class UnsettledSessionError extends Error {
 export interface SessionOwner {
   dispose(): void;
 }
+export const CANCELLATION_WAIT_MS = 10000;
 type Ownership =
   | { kind: 'idle'; owner?: SessionOwner }
-  | { kind: 'draining'; owner: SessionOwner; error: UnsettledSessionError }
+  | { kind: 'draining'; owner: SessionOwner; attempt: Attempt; error: UnsettledSessionError }
   | {
       kind: 'restore' | 'login' | 'logout';
       owner: SessionOwner;
@@ -99,6 +106,20 @@ export class SessionCoordinator {
   }
 
   logout(owner: SessionOwner, operation: (attempt: Attempt) => Promise<void>): Promise<void> {
+    const state = this.#state;
+    if (state.kind === 'draining' && state.owner === owner) {
+      // A deadline ends the caller's observation, not its scope. Keep cancellation
+      // reachable so a later sign-out clears any session that initialization saves.
+      state.attempt.cancel('logout');
+      const pending = new UnsettledSessionError('logout', state.error.settled);
+      state.error = pending;
+      return withTimeout(
+        pending.settled.then(() => {}),
+        CANCELLATION_WAIT_MS,
+        pending.message,
+        () => pending
+      );
+    }
     return this.#run(owner, 'logout', new Attempt(), operation);
   }
 
@@ -109,7 +130,24 @@ export class SessionCoordinator {
     operation: (attempt: Attempt) => Promise<T>
   ): Promise<T> {
     while (this.#state.kind !== 'idle') {
-      if (this.#state.kind === 'draining') throw this.#state.error;
+      if (this.#state.kind === 'draining') {
+        const { error } = this.#state;
+        if (error.reason !== 'cancellation') throw error;
+        // A quick Back/retry waits for its predecessor instead of leaving a stale
+        // Error view. A fresh Continue restores browser activation after the wait.
+        await withTimeout(
+          attempt.read(
+            error.settled.then(
+              () => {},
+              () => {}
+            )
+          ),
+          CANCELLATION_WAIT_MS,
+          error.message,
+          () => error
+        );
+        continue;
+      }
       if (
         this.#state.attempt.phase === 'interactive' &&
         !(kind === 'logout' && this.#state.owner === owner)
@@ -136,7 +174,7 @@ export class SessionCoordinator {
       throw error;
     } finally {
       if (unsettled) {
-        const draining = { kind: 'draining' as const, owner, error: unsettled };
+        const draining = { kind: 'draining' as const, owner, attempt, error: unsettled };
         this.#state = draining;
         const finish = () => {
           if (this.#state === draining) this.#state = { kind: 'idle', owner };

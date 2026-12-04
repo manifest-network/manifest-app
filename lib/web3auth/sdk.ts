@@ -63,7 +63,13 @@ class ReadyAuth {
       void connection.catch(error => console.error('Unable to start Web3Auth sign-in:', error));
       return Promise.reject(new Error('Sign-in could not start. Please try again.'));
     }
-    return attempt.interact(() => connection);
+    return attempt
+      .interact(() => connection)
+      .catch(error => {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 5114)
+          throw new LoginCancelledError();
+        throw error;
+      });
   }
 }
 
@@ -137,9 +143,9 @@ function requireInitialization(
   sdk: Web3Auth
 ): void {
   if (result.kind === 'ready') return;
-  // Failed init may still expose a session we can clear, or confirm its absence.
-  // Failure before Auth exists is not evidence that stored authentication is gone.
-  if (intent === 'logout' && (sdk.connected || authSessionState(sdk))) return;
+  // A failed init can expose a session we can clear. An empty Auth object does
+  // not prove absence: Auth may have failed before reading its stored session ID.
+  if (intent === 'logout' && (sdk.connected || storedAuthSession(sdk))) return;
   throw result.error;
 }
 
@@ -179,7 +185,8 @@ async function withBrowserSession<T>(
   } catch {
     const drain = initialization.then(async result => {
       try {
-        if (intent === 'logout') requireInitialization(result, intent, resources.sdk);
+        if (intent === 'logout' || attempt.cancellation === 'logout')
+          requireInitialization(result, 'logout', resources.sdk);
         if (attempt.signal.aborted || intent === 'logout') await clearSession(resources);
       } finally {
         resources.dispose();

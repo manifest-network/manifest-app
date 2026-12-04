@@ -505,12 +505,14 @@ export const TailwindModal: React.FC<
                       'Complete sign-in in the login window. You can cancel to return to the wallet list.',
                     finishing: 'Preparing your wallet. Cancelling will sign you out…',
                   }[operation.stage.kind]
-                : 'Restoring your saved session… Close keeps restoring. Back cancels and signs you out.';
-          } else {
+                : operation.kind === 'idle' && current.walletStatus === WalletStatus.Connecting
+                  ? 'Restoring your saved session… Close keeps restoring. Back cancels and signs you out.'
+                  : 'Finishing connection…';
+          } else if (currentWalletData) {
             subtitle = `Open the ${
-              currentWalletData!?.prettyName
+              currentWalletData.prettyName
             } browser extension to connect your wallet.`;
-          }
+          } else subtitle = 'Closing sign-in…';
           return (
             <Connecting
               onClose={onCloseModal}

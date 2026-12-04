@@ -1,5 +1,6 @@
 import { web3AuthWalletInfo } from '@cosmos-kit/web3auth/esm/extension/registry';
 import FakeTimers from '@sinonjs/fake-timers';
+import { AuthSessionManager } from '@toruslabs/session-manager';
 import { Auth, UX_MODE } from '@web3auth/auth';
 import {
   type AuthConnectorType,
@@ -12,6 +13,7 @@ import {
   WEB3AUTH_NETWORK,
   WEB3AUTH_STATE_STORAGE_KEY,
   WalletInitializationError,
+  WalletLoginError,
   Web3AuthNoModal,
   authConnector,
 } from '@web3auth/no-modal';
@@ -31,7 +33,7 @@ import {
   logoutBrowserSession,
   logoutKey,
 } from '@/lib/web3auth/sdk';
-import { loginRequest } from '@/lib/web3auth/types';
+import { LoginCancelledError, loginRequest } from '@/lib/web3auth/types';
 import { Web3AuthWallet } from '@/lib/web3auth/wallet';
 import { clearAllMocks, mockModule } from '@/tests/mock';
 
@@ -305,6 +307,12 @@ describe('installed Web3Auth v11 session lifecycle', () => {
   });
 
   test('real wallet iframe cleanup removes an iframe already waiting for readiness', async () => {
+    const settings = (
+      window as unknown as { happyDOM: { settings: { disableIframePageLoading: boolean } } }
+    ).happyDOM.settings;
+    const iframeLoading = settings.disableIframePageLoading;
+    settings.disableIframePageLoading = true;
+    spyOn(console, 'error').mockImplementation(() => {});
     const icon = document.createElement('link');
     icon.rel = 'icon';
     icon.href = 'https://wallet.test/deferred-icon.png';
@@ -360,7 +368,68 @@ describe('installed Web3Auth v11 session lifecycle', () => {
       pendingImage?.dispatchEvent(new Event('load'));
       icon.remove();
       await sdk.cleanup();
+      settings.disableIframePageLoading = iframeLoading;
     }
+  });
+
+  test('a real Auth object that failed before reading storage cannot prove remote sign-out', async () => {
+    const originalURL = window.location.href;
+    window.location.href = 'https://wallet.test/?error=access_denied';
+    const storage = new AuthSessionManager({ storageKeyPrefix: 'auth_store' });
+    const saved: `0x${string}` = `0x${'ab'.repeat(32)}`;
+    await storage.setTokens({
+      sessionId: saved,
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      idToken: 'id',
+    });
+    const sdk = new SessionSDK(true);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initWithSwallowedConnectorError());
+    const authClasses = new Set([Auth, require('@web3auth/auth').Auth as typeof Auth]);
+    const logouts = [...authClasses].map(AuthClass => spyOn(AuthClass.prototype, 'logout'));
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    try {
+      await expect(
+        logoutBrowserSession(
+          false,
+          { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+          new Attempt()
+        )
+      ).rejects.toThrow('Unable to initialize sign-in');
+      expect(sdk.auth.authInstance?.constructor.name).toBe('Auth');
+      expect(sdk.auth.authInstance?.sessionId).toBe('');
+      expect(await sdk.auth.authInstance!.authSessionManager.getSessionId()).toBe(saved);
+      for (const logout of logouts) expect(logout).not.toHaveBeenCalled();
+    } finally {
+      window.location.href = originalURL;
+      await storage.clearSessionData();
+      await sdk.cleanup();
+    }
+  });
+
+  test('the real connector popup-close error becomes an app cancellation', async () => {
+    const sdk = new SessionSDK(true);
+    spyOn(sdk, 'init').mockImplementation(() => sdk.initDetachedSession());
+    mockModule('@web3auth/modal', () => ({ Web3Auth: jest.fn(() => sdk) }));
+    spyOn(
+      sdk.auth as unknown as { connectWithSocialLogin: () => Promise<void> },
+      'connectWithSocialLogin'
+    ).mockRejectedValue(WalletLoginError.popupClosed());
+    const connect = sdk.auth.connect.bind(sdk.auth);
+    spyOn(sdk.auth, 'connect').mockImplementation(params => {
+      const task = connect(params);
+      void task.catch(() => {}); // SDK discards this duplicate rejection.
+      return task;
+    });
+    spyOn(console, 'error').mockImplementation(() => {});
+    const result = loginBrowserSession(
+      false,
+      { loginProvider: 'google', client: sdk.coreOptions, promptSign: async () => true },
+      loginRequest('google'),
+      new Attempt()
+    );
+    await expect(result).rejects.toBeInstanceOf(LoginCancelledError);
+    expect(sdk.connected).toBe(false);
   });
 
   test('another connector cannot declare an announced but not yet started Auth connector ready', async () => {

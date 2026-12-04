@@ -49,15 +49,18 @@ export class SigningSession {
     attempt.check();
     if (typeof privateKey !== 'string') throw new Error('The login did not provide a signing key.');
     const clientPrivateKey = eccrypto.generatePrivate();
-    const worker = new Worker(
-      new URL(
-        '../../node_modules/@cosmos-kit/web3auth/esm/extension/web3auth.worker.js',
-        import.meta.url
-      )
-    );
-    const cancel = () => terminate?.call(worker);
-    attempt.signal.addEventListener('abort', cancel, { once: true });
+    let worker: Worker | undefined;
+    const cancel = () => {
+      if (worker) terminate?.call(worker);
+    };
     try {
+      worker = new Worker(
+        new URL(
+          '../../node_modules/@cosmos-kit/web3auth/esm/extension/web3auth.worker.js',
+          import.meta.url
+        )
+      );
+      attempt.signal.addEventListener('abort', cancel, { once: true });
       let workerPublicKey: Buffer | undefined;
       await withTimeout(
         attempt.read(
@@ -80,10 +83,13 @@ export class SigningSession {
       );
       attempt.check();
       if (!workerPublicKey) throw new Error('Failed to authenticate with worker');
-      const encryptedPrivateKey = await eccrypto.encrypt(
-        workerPublicKey,
-        Buffer.from(privateKey, 'hex')
-      );
+      const keyBytes = Buffer.from(privateKey, 'hex');
+      let encryptedPrivateKey: Awaited<ReturnType<typeof eccrypto.encrypt>>;
+      try {
+        encryptedPrivateKey = await eccrypto.encrypt(workerPublicKey, keyBytes);
+      } finally {
+        keyBytes.fill(0);
+      }
       attempt.check();
       await withTimeout(
         attempt.read(
@@ -115,6 +121,7 @@ export class SigningSession {
         promptSign
       );
     } catch (error) {
+      clientPrivateKey.fill(0);
       cancel();
       throw error;
     } finally {
