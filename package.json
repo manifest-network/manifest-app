@@ -114,7 +114,7 @@
     "yup": "1.7.1"
   },
   "devDependencies": {
-    "@chain-registry/types": "0.25.0",
+    "@chain-registry/types": "2.0.289",
     "@happy-dom/global-registrator": "20.14.6",
     "@tailwindcss/forms": "0.5.11",
     "@testing-library/jest-dom": "8.0.0",
