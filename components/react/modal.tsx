@@ -16,6 +16,7 @@
  */
 import { State } from '@cosmos-kit/core';
 import { Dialog, Portal, Transition } from '@headlessui/react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { ChainWalletBase, WalletModalProps } from 'cosmos-kit';
 import { WalletStatus } from 'cosmos-kit';
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -88,6 +89,7 @@ export const TailwindModal: React.FC<
   const currentWalletName = current?.walletName;
   const { isMobile } = useDeviceDetect();
   const { forceCompleteReset } = useClientReset();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (isOpen && !choosingWallet.current) {
@@ -461,13 +463,21 @@ export const TailwindModal: React.FC<
               onReturn={onReturnToWalletList}
               disconnect={async () => {
                 if (current instanceof Web3AuthChainWallet) {
-                  logout(current);
+                  try {
+                    await logout(current);
+                  } finally {
+                    queryClient.clear();
+                  }
                   return;
                 }
                 onCloseModal();
                 try {
-                  await current?.disconnect();
-                  await forceCompleteReset();
+                  // Reset local state even if the wallet's remote disconnect
+                  // stalls or rejects. Observe both failures without blocking reset.
+                  await Promise.all([
+                    Promise.resolve().then(() => current?.disconnect()),
+                    Promise.resolve().then(forceCompleteReset),
+                  ]);
                 } catch (error) {
                   current?.setState(State.Error);
                   current?.setMessage(
@@ -592,6 +602,7 @@ export const TailwindModal: React.FC<
       operation,
       logout,
       forceCompleteReset,
+      queryClient,
     ]
   );
 

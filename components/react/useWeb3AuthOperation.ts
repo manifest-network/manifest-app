@@ -70,7 +70,7 @@ export function useWeb3AuthOperation() {
       const operation: Operation = { kind: 'logout', wallet };
       owner.current = operation;
       setView({ kind: 'logout', wallet });
-      void wallet
+      return wallet
         .disconnect()
         .then(() => {
           if (

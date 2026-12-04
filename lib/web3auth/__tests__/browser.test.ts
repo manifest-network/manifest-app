@@ -143,7 +143,9 @@ test('an expired browser gesture without a UI prompt fails before opening OAuth'
   });
   try {
     const open = jest.fn();
-    await expect(openWithUserActivation(open, new Attempt())).rejects.toThrow('Select Continue');
+    await expect(openWithUserActivation(open, new Attempt())).rejects.toThrow(
+      'Please try signing in again to open the login window.'
+    );
     expect(open).not.toHaveBeenCalled();
   } finally {
     if (activation) Object.defineProperty(navigator, 'userActivation', activation);

@@ -67,6 +67,10 @@ object is not evidence of sign-out: it may not have read storage yet. Sign-out o
 when the failed SDK still exposes a connected or nonempty Auth session to clear.
 Temporary wallet-key bytes and failed handshake keys are zeroed. The adapter does not advertise
 ADR-36 `signArbitrary`, which the existing worker's chain-bound signer cannot fulfill.
+The modal clears React Query data when social logout settles, including a reported remote
+failure, without remounting `ChainProvider`. Cancelling a pending login completes locally for
+every disconnect caller while the coordinator retains unfinished SDK cleanup. Other wallets'
+local reset starts independently of remote disconnect so a stalled relay cannot block it.
 
 Remote session clearing has a 75-second observation deadline in both login and logout.
 This accommodates one 60-second HTTP timeout, not the whole SDK logout: an in-flight token
@@ -109,7 +113,8 @@ tests. CI runs both. Real `ChainProvider`, `useChain`, repository, and modal tes
 
 Upstream limitation: Auth v11 clears its session when token refresh fails, including some network failures. Once it has removed that session, the adapter cannot distinguish the cause from expiry and may report absence. Failures that the SDK surfaces without removing its session remain visible and preserve the saved selection.
 
-Dependabot holds version updates for Web3Auth and its Cosmos Kit dependency family; update
+Dependabot holds version updates for Web3Auth, its Cosmos Kit dependency family, and the shared
+`@toruslabs/eccrypto` signing transport; update
 the pins and both Cosmos Kit patches together, then validate lifecycle and browser flows.
 Whether the `update-types` ignore rules still permit security update PRs has not been verified.
 Monitor Dependabot security alerts and review security fixes manually; do not rely on automated

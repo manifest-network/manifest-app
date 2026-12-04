@@ -31,7 +31,9 @@ type ClientState =
 
 export class Web3AuthClient implements WalletClient {
   #state: ClientState = { kind: 'idle' };
-  #disconnectTask?: Promise<void>;
+  // Public completion may be immediate for a cancelled login while its SDK
+  // scope keeps draining. Every caller observes the same completion contract.
+  #disconnect?: { readonly completion: Promise<void> };
   #logout: LogoutResult = { kind: 'disconnected' };
 
   readonly #options: Readonly<Web3AuthClientOptions>;
@@ -93,7 +95,7 @@ export class Web3AuthClient implements WalletClient {
     const attempt = new Attempt(intent.kind === 'login' ? intent.interaction?.onPhase : undefined);
     const task = this.#coordinator
       .prepare<RestoreResult>(this, intent.kind, attempt, async attempt => {
-        this.#disconnectTask = undefined;
+        this.#disconnect = undefined;
         const consume = async (session: AuthorizedSession) => {
           const signing = await SigningSession.prepare(session, attempt, this.#options.promptSign);
           try {
@@ -146,7 +148,7 @@ export class Web3AuthClient implements WalletClient {
     const pending = this.#state.kind === 'preparing' ? this.#state : undefined;
     pending?.attempt.cancel();
     this.dispose();
-    if (this.#disconnectTask) return this.#disconnectTask;
+    if (this.#disconnect) return this.#disconnect.completion;
     if (ownedElsewhere) return Promise.resolve();
     localStorage.setItem(logoutKey(this.#options), 'true');
     localStorage.removeItem(WEB3AUTH_REDIRECT_AUTO_CONNECT_KEY);
@@ -165,18 +167,21 @@ export class Web3AuthClient implements WalletClient {
       : this.#coordinator.logout(this, attempt =>
           logoutBrowserSession(this.env.device === 'mobile', this.#options, attempt)
         );
-    const disconnect = task.catch(error => {
+    const settled = task.catch(error => {
       this.#logout = {
         kind: 'remote-error',
         error: asError(error),
         recovery: error instanceof UnsettledSessionError ? 'wait-or-reload' : 'retry',
       };
-      if (this.#disconnectTask === disconnect) this.#disconnectTask = undefined;
       console.error('Remote wallet logout failed:', asError(error).message);
     });
-    this.#disconnectTask = disconnect;
+    const disconnect = { completion: pending ? Promise.resolve() : settled };
+    this.#disconnect = disconnect;
+    void settled.then(() => {
+      if (this.#disconnect === disconnect) this.#disconnect = undefined;
+    });
     // Local revocation is immediate; background cleanup retains session ownership.
-    return pending ? Promise.resolve() : this.#disconnectTask;
+    return disconnect.completion;
   }
 
   #signing(): SigningSession {

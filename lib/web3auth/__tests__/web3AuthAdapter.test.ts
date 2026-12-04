@@ -10,6 +10,7 @@ import { ChainProvider, useChain } from '@cosmos-kit/react';
 import { web3AuthWalletInfo } from '@cosmos-kit/web3auth/esm/extension/registry.js';
 import { hashObject, sendAndListenOnce } from '@cosmos-kit/web3auth/esm/extension/utils.js';
 import FakeTimers from '@sinonjs/fake-timers';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
@@ -346,6 +347,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
   // remote authentication, worker transport and unrelated balance data are fake.
   const mountProvider = (wallets: MainWalletBase[], onSubtitle?: (subtitle: string) => void) => {
     mockRouter();
+    const queryClient = new QueryClient();
     const reset = jest.fn();
     const visibility = jest.fn();
     const unmounted = jest.fn();
@@ -407,9 +409,13 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
         throwErrors: false,
         subscribeConnectEvents: false,
         children: createElement(Probe),
-      })
+      }),
+      {
+        wrapper: ({ children }) =>
+          createElement(QueryClientProvider, { client: queryClient }, children),
+      }
     );
-    return { reset, unmounted, statuses, visibility };
+    return { reset, unmounted, statuses, visibility, queryClient };
   };
 
   test.each(['close', 'escape', 'outside', 'back'] as const)(
@@ -969,7 +975,7 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
             coordinator
           )
       );
-      const { reset, unmounted, statuses } = mountProvider(wallets);
+      const { reset, unmounted, statuses, queryClient } = mountProvider(wallets);
       await waitFor(() =>
         expect(wallets.every(wallet => wallet.client instanceof Web3AuthClient)).toBe(true)
       );
@@ -980,6 +986,13 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
         expect(screen.getByTestId('chain-status').textContent).toBe('Connected:web3auth_google')
       );
       await screen.findByRole('button', { name: /Disconnect/ });
+      for (const resource of ['balances', 'groups', 'transactions'])
+        queryClient.setQueryData([resource, 'user-a'], ['cached private data']);
+      const clear = spyOn(queryClient, 'clear');
+      const oldQuery = Promise.withResolvers<string>();
+      const oldFetch = queryClient
+        .fetchQuery({ queryKey: ['pending', 'user-a'], queryFn: () => oldQuery.promise })
+        .catch(() => {});
       const loggingOut = Promise.withResolvers<void>();
       client.logout.mockImplementationOnce(async () => {
         await loggingOut.promise;
@@ -993,6 +1006,8 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
       expect(localStorage.getItem(currentWalletKey)).toBeNull();
       expect(screen.getByText('Signing out')).toBeInTheDocument();
       await waitFor(() => expect(client.logout).toHaveBeenCalledTimes(1));
+      expect(clear).not.toHaveBeenCalled();
+      expect(queryClient.getQueryData(['balances', 'user-a'])).toBeDefined();
       expect(statuses).not.toContain('Connecting');
       // Returning to the list releases the logout view, not remote ownership.
       fireEvent.click(screen.getByRole('button', { name: 'Back to wallet list' }));
@@ -1003,6 +1018,11 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
         loggingOut.resolve();
       });
       const resume = await screen.findByRole('button', { name: 'Continue to Twitter' });
+      await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
+      expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+      oldQuery.resolve('late private data');
+      await oldFetch;
+      expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
       expect(reset).not.toHaveBeenCalled();
       expect(unmounted).not.toHaveBeenCalled();
       fireEvent.click(resume);
@@ -1838,6 +1858,52 @@ describe('Cosmos Kit Web3Auth v11 adapter', () => {
     expect(client.userInfo.authConnection).toBe('twitter');
     expect(localStorage.getItem(currentWalletKey)).toBe(twitter.wallet.walletName);
   });
+
+  test.each(['success', 'closed'] as const)(
+    'repeated disconnects finish locally while a cancelled popup remains open: %s',
+    async outcome => {
+      const { adapter, chain } = await makeChainWallet();
+      const afterDisconnect = jest.fn();
+      chain.updateCallbacks({ afterDisconnect });
+      const popup = Promise.withResolvers<Connection>();
+      client.openLogin.mockImplementationOnce(async () => {
+        const result = await popup.promise;
+        client.completeConnection();
+        return result;
+      });
+      const login = chain.connectFromUser();
+      await flush();
+      expect(client.openLogin).toHaveBeenCalledTimes(1);
+      try {
+        const first = adapter.disconnect();
+        const second = adapter.disconnect();
+        expect(second).toBe(first);
+        await withTimeout(
+          Promise.all([first, second, chain.disconnect(false)]),
+          1000,
+          'A repeated disconnect waited for the popup'
+        );
+        expect(afterDisconnect).toHaveBeenCalledTimes(1);
+        expect(adapter.ready).toBe(false);
+        expect(client.logout).not.toHaveBeenCalled();
+        expect(client.cleanup).not.toHaveBeenCalled();
+        expect(client.init).toHaveBeenCalledTimes(1);
+      } finally {
+        if (outcome === 'success') popup.resolve(connection);
+        else popup.reject(WalletLoginError.popupClosed());
+        await login;
+        await flush();
+      }
+      expect(client.logout).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0);
+      expect(client.connected).toBe(false);
+      expect(client.cleanup).toHaveBeenCalledTimes(1);
+      expect(ethereumProvider.request).not.toHaveBeenCalled();
+      // Once cleanup settles, a later explicit logout must no longer return the
+      // completed cancellation task: it verifies the persisted session afresh.
+      await adapter.disconnect();
+      expect(client.init).toHaveBeenCalledTimes(2);
+    }
+  );
 
   test('concurrent disconnects share one remote logout across chain callers', async () => {
     mockWorkerHandshake();

@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderView,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import type { ChainWalletBase } from 'cosmos-kit';
 import { WalletStatus } from 'cosmos-kit';
@@ -10,6 +18,13 @@ import type { LoginInteraction } from '@/lib/web3auth/types';
 import { clearAllMocks, mockModule, mockRouter } from '@/tests';
 
 describe('TailwindModal', () => {
+  let queryClient: QueryClient;
+  const render = (ui: React.ReactElement) =>
+    renderView(ui, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
   let mockWalletRepo: any;
   let mockWallet: ChainWalletBase;
   let mockSetOpen: jest.Mock;
@@ -18,6 +33,7 @@ describe('TailwindModal', () => {
   let originalWindow: any;
 
   beforeEach(() => {
+    queryClient = new QueryClient();
     // Mock router and window object
     mockRouter();
 
@@ -176,6 +192,7 @@ describe('TailwindModal', () => {
 
   afterEach(() => {
     cleanup();
+    queryClient.clear();
     clearAllMocks();
     mock.restore();
     jest.clearAllMocks();
@@ -269,7 +286,9 @@ describe('TailwindModal', () => {
     expect(mockWalletRepo.connect).toHaveBeenCalledWith('keplr-extension');
   });
 
-  test('handles disconnect rejection before attempting a reset', async () => {
+  test('handles disconnect rejection and still resets local state', async () => {
+    const reset = jest.fn();
+    useClientResetMock.mocks.useClientReset.mockReturnValue({ forceCompleteReset: reset });
     const disconnect = jest.fn().mockRejectedValue(new globalThis.Error('Network unavailable'));
     const setMessage = jest.fn();
     mockWalletRepo.current = {
@@ -282,8 +301,40 @@ describe('TailwindModal', () => {
     render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
     fireEvent.click(screen.getByText('Disconnect'));
     await waitFor(() => expect(setMessage).toHaveBeenCalledWith('Network unavailable'));
+    expect(reset).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('error')).toBeInTheDocument();
   });
+
+  test.each(['stalls', 'throws'] as const)(
+    'a non-social disconnect that %s cannot block local reset',
+    async outcome => {
+      queryClient.setQueryData(['balance', 'previous-account'], 'private data');
+      const reset = jest.fn(async () => {
+        queryClient.clear();
+        return true;
+      });
+      useClientResetMock.mocks.useClientReset.mockReturnValue({ forceCompleteReset: reset });
+      const remote = Promise.withResolvers<void>();
+      mockWalletRepo.current = {
+        ...mockWallet,
+        walletStatus: WalletStatus.Connected,
+        disconnect: () => {
+          if (outcome === 'throws') throw new globalThis.Error('Relay unavailable');
+          return remote.promise;
+        },
+        setState: jest.fn(),
+      };
+      render(<TailwindModal isOpen={true} setOpen={mockSetOpen} walletRepo={mockWalletRepo} />);
+      try {
+        fireEvent.click(screen.getByText('Disconnect'));
+        await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+        expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+        expect(mockSetOpen).toHaveBeenCalledWith(false);
+      } finally {
+        await act(async () => remote.resolve());
+      }
+    }
+  );
 
   describe('isWalletConnectionError function', () => {
     test('should have TailwindModal component defined', () => {
@@ -424,7 +475,7 @@ describe('TailwindModal', () => {
       // Click disconnect button
       fireEvent.click(screen.getByText('Disconnect'));
 
-      expect(connectedWallet.disconnect).toHaveBeenCalled();
+      await waitFor(() => expect(connectedWallet.disconnect).toHaveBeenCalled());
       await waitFor(() => expect(mockForceCompleteReset).toHaveBeenCalled());
     });
 

@@ -15,7 +15,7 @@ export async function openWithUserActivation<T>(
       // Non-browser callers may not expose the activation API. Browser UI callers
       // always supply a prompt, including browsers without that API.
       if (navigator.userActivation && !navigator.userActivation.isActive)
-        throw new Error('Select Continue to open the login window.');
+        throw new Error('Please try signing in again to open the login window.');
       return await open();
     } catch (error) {
       if (!/popup.*block|block.*popup/i.test(asError(error).message)) throw error;
