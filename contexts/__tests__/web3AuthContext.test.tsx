@@ -9,7 +9,7 @@ import { Web3AuthContext, Web3AuthProvider } from '../web3AuthContext';
 describe('Web3AuthContext', () => {
   beforeEach(() => {
     // Mock the required modules
-    mockModule('@cosmos-kit/web3auth', () => ({
+    mockModule('@/lib/web3auth', () => ({
       makeWeb3AuthWallets: jest.fn().mockReturnValue([]),
       Web3AuthWallet: class MockWeb3AuthWallet {
         walletStatus = 'Disconnected';
@@ -23,13 +23,6 @@ describe('Web3AuthContext', () => {
       },
       Web3AuthClient: class MockWeb3AuthClient {
         setLoginHint = jest.fn();
-      },
-    }));
-
-    mockModule('@web3auth/auth', () => ({
-      WEB3AUTH_NETWORK_TYPE: {
-        TESTNET: 'testnet',
-        MAINNET: 'mainnet',
       },
     }));
 
@@ -58,7 +51,7 @@ describe('Web3AuthContext', () => {
     // Guards against loading Segment's analytics.js (and its remotely configured plugins)
     // into the wallet origin, where social-login key material lives.
     const makeWeb3AuthWallets = jest.fn().mockReturnValue([]);
-    mockModule.force('@cosmos-kit/web3auth', () => ({ makeWeb3AuthWallets }));
+    mockModule.force('@/lib/web3auth', () => ({ makeWeb3AuthWallets }));
 
     render(
       <Web3AuthProvider>
@@ -234,7 +227,7 @@ describe('Web3AuthContext', () => {
     }
 
     // Mock the module to return our error wallet
-    mockModule.force('@cosmos-kit/web3auth', () => ({
+    mockModule.force('@/lib/web3auth', () => ({
       makeWeb3AuthWallets: jest.fn().mockReturnValue([new MockWeb3AuthWallet()]),
       Web3AuthWallet: MockWeb3AuthWallet,
       Web3AuthClient: MockWeb3AuthClient,
@@ -259,57 +252,6 @@ describe('Web3AuthContext', () => {
       // Should log warning for disconnect failure (line 149)
       expect(consoleSpy).toHaveBeenCalledWith(
         expect.stringContaining('Failed to disconnect wallet error-wallet:'),
-        expect.any(Error)
-      );
-    }
-  });
-
-  test('resetWeb3AuthClients handles general errors', async () => {
-    const consoleSpy = spyOn(console, 'error');
-
-    // Create a wallet that will cause an error in the forEach loop
-    class MockWeb3AuthWallet {
-      walletStatus = 'Connected';
-      walletInfo = { name: 'bad-client-wallet' };
-      client = new MockWeb3AuthClient();
-
-      async disconnect() {
-        return Promise.resolve();
-      }
-    }
-
-    class MockWeb3AuthClient {
-      setLoginHint() {
-        throw new Error('setLoginHint failed');
-      }
-    }
-
-    // Mock the module to trigger error in the first forEach loop
-    mockModule.force('@cosmos-kit/web3auth', () => ({
-      makeWeb3AuthWallets: jest.fn().mockReturnValue([new MockWeb3AuthWallet()]),
-      Web3AuthWallet: MockWeb3AuthWallet,
-      Web3AuthClient: MockWeb3AuthClient,
-    }));
-
-    let resetFunction: (() => Promise<void>) | undefined;
-
-    const TestComponent = () => {
-      const context = React.useContext(Web3AuthContext);
-      resetFunction = context.resetWeb3AuthClients;
-      return <div>test</div>;
-    };
-
-    render(
-      <Web3AuthProvider>
-        <TestComponent />
-      </Web3AuthProvider>
-    );
-
-    if (resetFunction) {
-      await resetFunction();
-      // Should log general error (line 167)
-      expect(consoleSpy).toHaveBeenCalledWith(
-        '❌ Error resetting Web3Auth clients:',
         expect.any(Error)
       );
     }

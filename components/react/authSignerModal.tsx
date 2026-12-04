@@ -1,6 +1,5 @@
 import { decodePubkey } from '@cosmjs/proto-signing';
 import { useChain, useWallet } from '@cosmos-kit/react';
-import { SignData } from '@cosmos-kit/web3auth';
 import { Dialog } from '@headlessui/react';
 import { MsgSend } from '@manifest-network/manifestjs/dist/codegen/cosmos/bank/v1beta1/tx';
 import { Coin } from '@manifest-network/manifestjs/dist/codegen/cosmos/base/v1beta1/coin';
@@ -36,6 +35,7 @@ import { ModalDialog } from '@/components';
 import env from '@/config/env';
 import { useTheme } from '@/contexts';
 import { Web3AuthContext } from '@/contexts/web3AuthContext';
+import { SignData } from '@/lib/web3auth';
 import { formatDenom, getRealLogo } from '@/utils';
 
 import { ArrowRightIcon } from '../icons';
