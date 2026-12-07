@@ -12,12 +12,14 @@ export const Error = ({
   onReturn,
   onReconnect,
   logo,
+  message,
 }: {
   currentWalletName: string;
   onClose: () => void;
   onReturn: () => void;
   onReconnect: () => void;
   logo: string;
+  message?: string;
 }) => {
   const isDarkMode = document.documentElement.classList.contains('dark');
 
@@ -26,6 +28,7 @@ export const Error = ({
       <div className="flex flex-row items-center justify-between">
         <button
           type="button"
+          aria-label="Back to wallet list"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
           onClick={onReturn}
         >
@@ -36,6 +39,7 @@ export const Error = ({
         </Dialog.Title>
         <button
           type="button"
+          aria-label="Close"
           className="p-2 text-primary bg-neutral rounded-full hover:bg-surface-hover"
           onClick={onClose}
         >
@@ -52,7 +56,7 @@ export const Error = ({
             height={16}
           />
         </div>
-        <p className="mt-3 font-medium text-base-content">An error has occured</p>
+        <p className="mt-3 font-medium text-base-content">{message || 'An error has occurred'}</p>
         <p className="mt-1 text-sm text-content-muted">
           You may attempt to reconnect to your {currentWalletName} wallet{' '}
         </p>
