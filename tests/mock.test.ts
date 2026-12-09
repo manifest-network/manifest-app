@@ -8,9 +8,9 @@ describe('Mock', () => {
   });
 
   test('throws error when mocking a module twice', () => {
-    mockModule('./data', () => ({}));
-    expect(() => mockModule('./data', () => ({}))).toThrow(
-      'Module "./data" is already mocked. Use force=true to overwrite.'
+    mockModule('@/tests/data', () => ({}));
+    expect(() => mockModule('@/tests/data', () => ({}))).toThrow(
+      'Module "@/tests/data" is already mocked. Use force=true to overwrite.'
     );
   }, 15000);
 });
