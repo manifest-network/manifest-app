@@ -101,6 +101,11 @@ updates:
       # uses the 0.x types. It moves with a cosmos-kit to interchain-kit migration.
       - dependency-name: 'chain-registry'
         update-types: ['version-update:semver-major']
+      # The same hold for its types package: `resolutions` pins it to 0.25.0 for cosmos-kit 2, so a
+      # bump of the direct entry installs nothing new and only makes package.json disagree with
+      # the lockfile.
+      - dependency-name: '@chain-registry/types'
+        update-types: ['version-update:semver-major']
       # Next 15 type-checks through the TypeScript JavaScript compiler API, which TypeScript 7's
       # native compiler doesn't provide. TypeScript 6 is still fine.
       - dependency-name: 'typescript'
