@@ -93,7 +93,7 @@
     "install": "0.13.0",
     "next": "15.5.29",
     "obscenity": "0.4.6",
-    "octokit": "5.0.5",
+    "octokit": "5.0.7",
     "parse-duration": "2.1.11",
     "postcss": "8.5.34",
     "pretty-format": "29.7.0",
