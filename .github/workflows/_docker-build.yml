@@ -3,21 +3,32 @@ name: _docker-build
 on:
   workflow_call:
     inputs:
-      environment: # qa | testnet | mainnet, or empty for a PR build without build-time defaults
+      environment: # qa | testnet | mainnet (legacy baked defaults), or empty for generic/PR builds
         type: string
         required: false
         default: ''
-      image_tag: # "qa" | "testnet" | "mainnet" | ignored if release_tag set
+      image_tag: # e.g. "qa" | "testnet" | "mainnet" | "sha-<sha>" | ignored if release_tag set
         type: string
         required: true
       release_tag: # e.g. v1.2.3 (optional). If set, we build a release image.
         type: string
         required: false
         default: ''
-      push: # false only builds the image (PR check)
+      push: # false only builds (and smoke-tests) the image (PR check)
         type: boolean
         required: false
         default: true
+      smoke_test: # true runs the candidate image under Fred's container limits before pushing
+        type: boolean
+        required: false
+        default: false
+    outputs:
+      digest:
+        description: Immutable sha256 digest of the built image
+        value: ${{ jobs.build.outputs.digest }}
+      image:
+        description: Immutable image reference (<image>@sha256:<digest>), empty when push is false
+        value: ${{ jobs.push.outputs.image }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}/manifest-app
@@ -27,7 +38,7 @@ jobs:
   # The Docker build runs dependency code (bun install, next build), so this job gets a
   # read-only token and no registry credentials. It hands the image to `push` as an OCI archive.
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # ships skopeo for loading the OCI archive into local docker for smoke tests
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
@@ -43,9 +54,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Build-time defaults. Current deployments do not pass NEXT_PUBLIC_* at container
-      # start yet, so keep baking per-environment values until they all do (e.g. after the
-      # move to Fred). Values passed at container start override these.
+      # Legacy baked build-time defaults (used for QA, and for testnet/mainnet until their Fred
+      # cutover completes). Generic Fred builds leave inputs.environment empty and receive all
+      # NEXT_PUBLIC_* values at container start via the Fred manifest.
       - name: Create .env from environment vars/secrets
         if: inputs.environment != ''
         env:
@@ -93,22 +104,80 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/amd64
           build-args: |
             GIT_COMMIT=${{ github.sha }}
           outputs: type=oci,dest=${{ runner.temp }}/image.tar
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ inputs.environment || 'generic' }}
           # PR builds only read the cache.
-          cache-to: ${{ inputs.push && 'type=gha,mode=max' || '' }}
+          cache-to: ${{ inputs.push && format('type=gha,mode=max,scope={0}', inputs.environment || 'generic') || '' }}
           provenance: mode=max
           sbom: true
+
+      - name: Use Bun for container smoke test
+        if: inputs.smoke_test
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: deploy/lease/package.json
+          no-cache: true
+
+      # Run the candidate container under the same limits a Fred provider applies (read-only rootfs,
+      # tmpfs /tmp, no capabilities) and verify /healthz, headers, /env-config.js, /release.json,
+      # and runtime X-Robots-Tag behavior before publishing.
+      - name: Smoke-test the candidate image under Fred limits
+        if: inputs.smoke_test
+        run: |
+          set -euo pipefail
+          skopeo copy --override-os linux --override-arch amd64 \
+            "oci-archive:${RUNNER_TEMP}/image.tar" \
+            "docker-daemon:manifest-app-smoke:local"
+
+          run_case() {
+            local name="$1"
+            local tier="$2"
+            local chain_id="$3"
+            local host_header="$4"
+            local expected_robots="$5"
+            local container="manifest-app-smoke-${name}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            cleanup() {
+              docker logs --tail 40 "${container}" 2>&1 || true
+              docker rm --force "${container}" >/dev/null 2>&1 || true
+            }
+            trap cleanup RETURN
+            docker run --detach --name "${container}" --publish 127.0.0.1:18080:3000 \
+              --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop ALL \
+              --security-opt no-new-privileges --pids-limit 256 \
+              -e MANIFEST_RELEASE_ID="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              -e NEXT_PUBLIC_CHAIN="manifest" \
+              -e NEXT_PUBLIC_CHAIN_ID="${chain_id}" \
+              -e NEXT_PUBLIC_CHAIN_TIER="${tier}" \
+              -e NEXT_PUBLIC_RPC_URL="https://nodes.manifest.network/manifest/rpc" \
+              -e NEXT_PUBLIC_API_URL="https://nodes.manifest.network/manifest/api" \
+              -e NEXT_PUBLIC_WALLETCONNECT_KEY="smoke-wc-key" \
+              -e NEXT_PUBLIC_WEB3AUTH_CLIENT_ID="smoke-w3a-id" \
+              manifest-app-smoke:local
+
+            EXPECTED_RELEASE="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            EXPECTED_CHAIN_TIER="${tier}" \
+            EXPECTED_CHAIN_ID="${chain_id}" \
+            EXPECTED_ROBOTS="${expected_robots}" \
+            SMOKE_HOST_HEADER="${host_header}" \
+              bun deploy/lease/smoke.ts http://127.0.0.1:18080 30 1000
+
+            docker exec "${container}" bun healthcheck.mjs
+          }
+
+          run_case testnet testnet manifest-ledger-testnet testnet-wallet.manifest.network noindex
+          run_case mainnet-lease mainnet manifest-ledger-mainnet manifest-app-abc.barney0.manifest0.net noindex
+          run_case mainnet-canonical mainnet manifest-ledger-mainnet wallet.manifest.network index
 
       - name: Upload image
         if: inputs.push
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image
+          name: image-${{ env.TAG }}
           path: ${{ runner.temp }}/image.tar
           if-no-files-found: error
           retention-days: 1
@@ -123,12 +192,14 @@ jobs:
     needs: build
     if: inputs.push
     runs-on: ubuntu-24.04 # ships skopeo
+    outputs:
+      image: ${{ steps.push.outputs.image }}
 
     steps:
       - name: Download image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: image
+          name: image-${{ env.TAG }}
           path: ${{ runner.temp }}
 
       - name: Login to GHCR
@@ -141,6 +212,7 @@ jobs:
       # --all and --preserve-digests push the image index exactly as built, with the buildx
       # SBOM and provenance, so the pushed digest is the one attested below.
       - name: Push
+        id: push
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
@@ -153,6 +225,7 @@ jobs:
             echo "::error::Pushed $pushed, but the build produced $DIGEST"
             exit 1
           fi
+          echo "image=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

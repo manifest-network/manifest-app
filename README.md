@@ -240,4 +240,6 @@ docker run -p 3000:3000 \
   manifest-app
 ```
 
-At container start, `docker-entrypoint.mjs` writes all non-empty `NEXT_PUBLIC_*` environment variables to `/tmp/env-config.js` as `window.__ENV__`. The browser loads that file as `/env-config.js` before React hydrates. Only `/tmp` needs to be writable, so the container can run with a read-only root filesystem (e.g. `--read-only --tmpfs /tmp`).
+At container start, `docker-entrypoint.mjs` writes all non-empty `NEXT_PUBLIC_*` environment variables to `/tmp/env-config.js` as `window.__ENV__` and writes `/tmp/release.json` from `MANIFEST_RELEASE_ID`, `NEXT_PUBLIC_CHAIN_TIER`, and `APP_GIT_COMMIT`. The browser loads `/env-config.js` before React hydrates. Only `/tmp` needs to be writable, so the container can run with a read-only root filesystem (e.g. `--read-only --tmpfs /tmp`).
+
+For testnet and mainnet deployments on Manifest Network (Fred), see [docs/deployment/fred.md](docs/deployment/fred.md).

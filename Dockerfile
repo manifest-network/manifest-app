@@ -42,6 +42,8 @@ RUN bun run build-release
 FROM base AS runner
 WORKDIR /app
 
+ARG GIT_COMMIT=unknown
+ENV APP_GIT_COMMIT=${GIT_COMMIT}
 ENV NODE_ENV=production
 # Uncomment the following line in case you want to disable telemetry during runtime.
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -50,14 +52,16 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN groupadd --system --gid 1001 nodejs
 RUN useradd --system --uid 1001 --gid nodejs nextjs
 
-# public/ stays root-owned. env-config.js is a symlink into /tmp, where
-# docker-entrypoint.mjs writes the runtime config, so the container can run
-# with a read-only root filesystem: only /tmp has to be writable.
+# public/ stays root-owned. env-config.js and release.json are symlinks into /tmp, where
+# docker-entrypoint.mjs writes the runtime config and release marker, so the container can
+# run with a read-only root filesystem: only /tmp has to be writable.
 COPY --from=builder /app/public ./public
-RUN ln -sf /tmp/env-config.js /app/public/env-config.js
+RUN ln -sf /tmp/env-config.js /app/public/env-config.js \
+ && ln -sf /tmp/release.json /app/public/release.json
 
-# Copy the entrypoint script
+# Copy the entrypoint and healthcheck scripts
 COPY --from=builder /app/docker-entrypoint.mjs ./docker-entrypoint.mjs
+COPY --from=builder /app/healthcheck.mjs ./healthcheck.mjs
 
 # Automatically leverage output traces to reduce image size
 # https://nextjs.org/docs/advanced-features/output-file-tracing

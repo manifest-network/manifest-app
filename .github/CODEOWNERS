@@ -1,0 +1,4 @@
+# CI workflows and deployment tooling decide what gets built, signed for, and
+# served, so changes to them need the maintainer's review.
+/.github/ @fmorency
+/deploy/ @fmorency

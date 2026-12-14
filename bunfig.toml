@@ -2,3 +2,4 @@
 preload = "./setup.ts"
 coverageSkipTestFiles = true
 coverageReporter  = ["text", "lcov"]
+pathIgnorePatterns = ["deploy/**"]

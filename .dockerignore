@@ -12,3 +12,7 @@
 node_modules
 .next
 coverage
+
+# Fred deployment scripts and docs do not belong in the app image.
+deploy
+docs
