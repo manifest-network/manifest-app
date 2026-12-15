@@ -16,7 +16,7 @@
         "@headlessui/tailwindcss": "0.2.2",
         "@heroicons/react": "2.2.0",
         "@interchain-ui/react": "1.26.4",
-        "@manifest-network/manifestjs": "4.0.0",
+        "@manifest-network/manifestjs": "5.0.0",
         "@react-three/drei": "10.7.9",
         "@react-three/fiber": "9.8.2",
         "@scure/base": "2.4.0",
@@ -681,7 +681,7 @@
 
     "@lukeed/uuid": ["@lukeed/uuid@2.0.1", "", { "dependencies": { "@lukeed/csprng": "^1.1.0" } }, "sha512-qC72D4+CDdjGqJvkFMMEAtancHUQ7/d/tAiHf64z8MopFDmcrtbcJuerDtFceuAfQJ2pDSfCKCtbqoGBNnwg0w=="],
 
-    "@manifest-network/manifestjs": ["@manifest-network/manifestjs@4.0.0", "", { "dependencies": { "@cosmjs/amino": "^0.32.4", "@cosmjs/encoding": "^0.32.4", "@cosmjs/proto-signing": "^0.32.4", "@cosmjs/stargate": "npm:@manifest-network/stargate@0.32.4-ll.5", "@cosmjs/tendermint-rpc": "^0.32.4", "@cosmology/lcd": "npm:@manifest-network/lcd@^0.14.7" } }, "sha512-UfK1lteQ/gNpHjAUVY/z/xMJ38XNAQCFeiFZIZB046hUfpUI0AXlBSZzTFFls4dl68A9lTxNuJXTap4BxTOhgw=="],
+    "@manifest-network/manifestjs": ["@manifest-network/manifestjs@5.0.0", "", { "dependencies": { "@cosmjs/amino": "^0.32.4", "@cosmjs/encoding": "^0.32.4", "@cosmjs/proto-signing": "^0.32.4", "@cosmjs/stargate": "npm:@manifest-network/stargate@0.32.4-ll.5", "@cosmjs/tendermint-rpc": "^0.32.4", "@cosmology/lcd": "npm:@manifest-network/lcd@^0.14.7" } }, "sha512-CEFw6I5Bn8Z6yWFw9NnFYI1bqxhyFFLfuB2rZUxZ8Z5V0sE0MSGd20iJ6mX+hX1JELYCUK9xErxoLqScu1d2Jg=="],
 
     "@mediapipe/tasks-vision": ["@mediapipe/tasks-vision@0.10.17", "", {}, "sha512-CZWV/q6TTe8ta61cZXjfnnHsfWIdFhms03M9T7Cnd5y2mdpylJM0rF1qRq+wsQVRMLz1OYPVEBU9ph2Bx8cxrg=="],
 
