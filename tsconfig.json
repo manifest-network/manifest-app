@@ -20,5 +20,5 @@
     "types": ["bun-types", "@testing-library/jest-dom", "@testing-library/react"]
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "deploy"]
 }

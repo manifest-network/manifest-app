@@ -1,0 +1,24 @@
+{
+  "name": "manifest-app-lease",
+  "private": true,
+  "type": "module",
+  "description": "Creates, updates, verifies, and tops up the Manifest Wallet leases on Manifest Network (docs/deployment/fred.md).",
+  "scripts": {
+    "lease": "bun run lease.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@manifest-network/manifest-sdk": "0.25.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@cosmjs/crypto": "0.39.0",
+    "protobufjs": "8.8.0",
+    "ws": "8.23.1"
+  },
+  "packageManager": "bun@1.3.14"
+}

@@ -21,15 +21,26 @@ if (keys.length === 0) {
 const json = JSON.stringify(runtimeEnv).replace(/</g, '\\u003c');
 const script = `window.__ENV__ = ${json};`;
 
-// public/env-config.js is a symlink to this file (created as root in the Dockerfile), so the
-// image runs with a read-only root filesystem: only /tmp has to be writable.
-const outputPath = '/tmp/env-config.js';
+// public/env-config.js and public/release.json are symlinks into /tmp (created as root in the
+// Dockerfile), so the image runs with a read-only root filesystem: only /tmp has to be writable.
+const envOutputPath = '/tmp/env-config.js';
+const releaseOutputPath = '/tmp/release.json';
+const releaseMarker = {
+  release: process.env.MANIFEST_RELEASE_ID?.trim() || null,
+  chainTier: process.env.NEXT_PUBLIC_CHAIN_TIER?.trim() || null,
+  commit: process.env.APP_GIT_COMMIT?.trim() || 'unknown',
+};
+
 try {
-  writeFileSync(outputPath, script);
+  writeFileSync(envOutputPath, script);
   console.log(`[entrypoint] Wrote env-config.js with keys: ${keys.join(', ')}`);
+  writeFileSync(releaseOutputPath, `${JSON.stringify(releaseMarker)}\n`);
+  console.log(
+    `[entrypoint] Wrote release.json (release=${releaseMarker.release ?? 'none'}, chainTier=${releaseMarker.chainTier ?? 'none'})`
+  );
 } catch (err) {
   console.error(
-    `[entrypoint] FATAL: Failed to write ${outputPath}: ${err.message}\n` +
+    `[entrypoint] FATAL: Failed to write runtime files under /tmp: ${err.message}\n` +
       'Ensure /tmp is writable by the container user (e.g. a tmpfs mount).'
   );
   process.exit(1);

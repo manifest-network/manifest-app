@@ -67,9 +67,10 @@ Feature-based directories under `components/`:
 
 - `config/env.ts` keeps a `buildTimeEnv` map of literal `process.env.NEXT_PUBLIC_*` references, which Next.js inlines at build time. In the browser, `getEnvVar` prefers `window.__ENV__[key]` and falls back to `buildTimeEnv`; on the server and in tests it reads `process.env`. New variables must be added to `buildTimeEnv`; the `EnvKey` type enforces this.
 - `pages/_document.tsx` injects `<script src="/env-config.js" />` synchronously before React hydrates.
-- `public/env-config.js` is a committed empty placeholder (`window.__ENV__ = {}`), so `bun dev` and `next start` use the build-time values from `.env`/`.env.local`. In the Docker image it is a symlink to `/tmp/env-config.js`, which `docker-entrypoint.mjs` writes at container start from the non-empty `NEXT_PUBLIC_*` variables. The container can therefore run with a read-only root filesystem (Fred's default).
+- `public/env-config.js` and `public/release.json` are committed empty placeholders, so `bun dev` and `next start` use build-time values from `.env`/`.env.local`. In the Docker image both are symlinks into `/tmp/`, which `docker-entrypoint.mjs` writes at container start from the non-empty `NEXT_PUBLIC_*` variables and `MANIFEST_RELEASE_ID`. The container can therefore run with a read-only root filesystem (Fred's default).
+- `pages/api/healthz.ts` (rewritten at `/healthz`) and `healthcheck.mjs` provide the container healthcheck; `middleware.ts` applies runtime `X-Robots-Tag: noindex` on non-mainnet tiers and `*.manifest0.net` lease hosts while keeping `wallet.manifest.network` indexable.
 
-CI still bakes per-environment build-time defaults (`.github/workflows/_docker-build.yml`, "Create .env") until every deployment passes its values at runtime.
+See `docs/deployment/fred.md` for the Fred deployment architecture, cutover runbook, and lease operations (`deploy/lease/`).
 
 ### Styling
 
@@ -101,4 +102,4 @@ To add a color token, register it in `@theme` and give it a value in both theme 
 
 GitHub Actions runs on PRs and on pushes to `main` and `release/*`, with three jobs: `build`, `test` (coverage uploaded to Codecov) and `prettier`. Mergify's queue requires all three. Installs use `bun install --frozen-lockfile`, so `bun.lock` must match `package.json`. Actions are pinned by commit SHA, and Dependabot keeps the pins current.
 
-Docker builds trigger on `release/*` branches and version tags and push one image per environment (`:qa`, `:testnet`, `:mainnet`) to GHCR, with that environment's `NEXT_PUBLIC_*` values baked in as defaults. Values passed at `docker run` time override them. The build job has a read-only token and no registry credentials; a separate job that runs no repo code pushes the image and attests it. PRs that change the image inputs (Dockerfile, dependencies, the Docker workflows) build it without pushing.
+Docker builds trigger on `release/*` branches and version tags. Generic images (`sha-<commit>` and `v*.*.*`) are built with no environment or secrets, smoke-tested under Fred container limits, pushed and attested by immutable digest, and deployed to Fred on `release/testnet` and `release/mainnet` (when `TESTNET_DEPLOY_ENABLED` / `MAINNET_DEPLOY_ENABLED` are `true`, using isolated `fred-testnet` / `fred-mainnet` environments). Legacy baked `:qa`, `:testnet`, and `:mainnet` builds remain active until cutover completes. See `docs/deployment/fred.md`.

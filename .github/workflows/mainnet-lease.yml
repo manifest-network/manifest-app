@@ -1,0 +1,127 @@
+name: Mainnet lease
+# Daily credit check of the mainnet lease on Manifest mainnet, and manual operations on it
+# (deploy/lease/lease.ts). Deploys happen on pushes to release/mainnet (docker.yml) after approval.
+# docs/deployment/fred.md.
+permissions:
+  contents: read
+
+on:
+  schedule:
+    # Daily: fail, and so notify, when the mainnet lease is gone or has under 30 days of credit.
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+    inputs:
+      command:
+        description: 'credit: check lease & credit (no approval). Others run on release/mainnet with approval: plan, topup, resume, set-domain.'
+        required: true
+        default: credit
+        type: choice
+        options: [credit, plan, topup, resume, set-domain]
+      image:
+        description: 'resume: ghcr.io/manifest-network/manifest-app/manifest-app@sha256:..., from the failed run'
+        required: false
+        default: ''
+        type: string
+      release:
+        description: 'resume: the release ID shown next to that image'
+        required: false
+        default: ''
+        type: string
+      lease:
+        description: 'resume: UUID of the lease whose creation was interrupted'
+        required: false
+        default: ''
+        type: string
+      skip_dns_check:
+        description: 'set-domain only: skip the DNS CNAME preflight check'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  # Reads the chain only: no wallet, no environment, no approval.
+  credit:
+    name: Credit check (mainnet)
+    if: (github.event_name == 'schedule' && vars.MAINNET_DEPLOY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.command == 'credit')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: deploy/lease/package.json
+          no-cache: true
+      - name: Install the locked deploy dependencies without lifecycle scripts
+        working-directory: deploy/lease
+        run: bun install --frozen-lockfile --ignore-scripts --production
+      - name: Check that the lease is active and its credit lasts
+        working-directory: deploy/lease
+        env:
+          MANIFEST_DEPLOYMENT: mainnet
+          MANIFEST_NETWORK: mainnet
+          MANIFEST_LEASE_UUID: ${{ vars.MAINNET_LEASE_UUID }}
+          MIN_RUNWAY_DAYS: '30'
+        run: bun run runway.ts
+
+  lease:
+    name: ${{ inputs.command }} (mainnet)
+    if: github.event_name == 'workflow_dispatch' && inputs.command != 'credit' && github.ref == 'refs/heads/release/mainnet'
+    concurrency:
+      group: fred-mainnet
+      cancel-in-progress: false
+      queue: max
+    environment:
+      name: fred-mainnet
+      url: ${{ steps.lease.outputs.url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Refuse a recovery that contradicts the lease pin
+        if: inputs.command == 'resume' && inputs.lease != '' && vars.MAINNET_LEASE_UUID != '' && inputs.lease != vars.MAINNET_LEASE_UUID
+        run: |
+          echo "::error::The lease to recover is not the pinned one. Clear or change the repository variable MAINNET_LEASE_UUID first (docs/deployment/fred.md, Operations)."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: deploy/lease/package.json
+          no-cache: true
+      - name: Install the locked deploy dependencies without lifecycle scripts
+        working-directory: deploy/lease
+        run: bun install --frozen-lockfile --ignore-scripts --production
+      - name: Run the lease command
+        id: lease
+        working-directory: deploy/lease
+        env:
+          COMMAND: ${{ inputs.command }}
+          MANIFEST_MNEMONIC: ${{ secrets.MANIFEST_MNEMONIC }}
+          MANIFEST_DEPLOYMENT: mainnet
+          MANIFEST_NETWORK: mainnet
+          MANIFEST_IMAGE: ${{ inputs.image }}
+          MANIFEST_RELEASE_ID: ${{ inputs.release }}
+          MANIFEST_LEASE_UUID: ${{ inputs.lease || vars.MAINNET_LEASE_UUID }}
+          MANIFEST_SKU: ${{ vars.MANIFEST_SKU }}
+          SKIP_DNS_CHECK: ${{ inputs.skip_dns_check && 'true' || '' }}
+          NEXT_PUBLIC_CHAIN: ${{ vars.NEXT_PUBLIC_CHAIN }}
+          NEXT_PUBLIC_CHAIN_ID: ${{ vars.NEXT_PUBLIC_CHAIN_ID }}
+          NEXT_PUBLIC_CHAIN_TIER: ${{ vars.NEXT_PUBLIC_CHAIN_TIER }}
+          NEXT_PUBLIC_RPC_URL: ${{ vars.NEXT_PUBLIC_RPC_URL }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_WALLETCONNECT_KEY: ${{ secrets.NEXT_PUBLIC_WALLETCONNECT_KEY }}
+          NEXT_PUBLIC_WEB3AUTH_NETWORK: ${{ vars.NEXT_PUBLIC_WEB3AUTH_NETWORK }}
+          NEXT_PUBLIC_WEB3AUTH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_WEB3AUTH_CLIENT_ID }}
+          NEXT_PUBLIC_EXPLORER_URL: ${{ vars.NEXT_PUBLIC_EXPLORER_URL }}
+          NEXT_PUBLIC_INDEXER_URL: ${{ vars.NEXT_PUBLIC_INDEXER_URL }}
+          NEXT_PUBLIC_OSMOSIS_CHAIN: ${{ vars.NEXT_PUBLIC_OSMOSIS_CHAIN }}
+          NEXT_PUBLIC_OSMOSIS_CHAIN_ID: ${{ vars.NEXT_PUBLIC_OSMOSIS_CHAIN_ID }}
+          NEXT_PUBLIC_OSMOSIS_RPC_URL: ${{ vars.NEXT_PUBLIC_OSMOSIS_RPC_URL }}
+          NEXT_PUBLIC_OSMOSIS_API_URL: ${{ vars.NEXT_PUBLIC_OSMOSIS_API_URL }}
+          NEXT_PUBLIC_OSMOSIS_EXPLORER_URL: ${{ vars.NEXT_PUBLIC_OSMOSIS_EXPLORER_URL }}
+          NEXT_PUBLIC_MINIMUM_VOTING_PERIOD: ${{ vars.NEXT_PUBLIC_MINIMUM_VOTING_PERIOD }}
+          NEXT_PUBLIC_UPGRADE_MIN_BLOCK_OFFSET: ${{ vars.NEXT_PUBLIC_UPGRADE_MIN_BLOCK_OFFSET }}
+          NEXT_PUBLIC_MFX_TO_PWR_CONVERSION_CONTRACT_ADDRESS: ${{ vars.NEXT_PUBLIC_MFX_TO_PWR_CONVERSION_CONTRACT_ADDRESS }}
+        run: bun run lease.ts "${COMMAND}"
