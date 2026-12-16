@@ -140,9 +140,13 @@ export const OPTIONAL_APP_ENV_KEYS = [
   'NEXT_PUBLIC_MFX_TO_PWR_CONVERSION_CONTRACT_ADDRESS',
 ] as const;
 
-/** Throws unless the deployment wallet is pinned in DEPLOYMENTS and matches MANIFEST_MNEMONIC. */
-export function checkWallet(deployment: Deployment, address: string): void {
-  const { wallet } = DEPLOYMENTS[deployment];
+/** Throws unless the deployment wallet is pinned and matches MANIFEST_MNEMONIC. */
+export function checkWallet(
+  deployment: Deployment,
+  address: string,
+  expectedWallet: string = DEPLOYMENTS[deployment].wallet
+): void {
+  const wallet = expectedWallet.trim();
   if (!wallet) {
     throw new Error(
       `The ${deployment} deployment wallet address is not pinned yet in deploy/lease/lease.ts ` +
@@ -248,6 +252,7 @@ function choice<T extends string>(name: string, options: readonly T[]): T {
 /** Collects runtime NEXT_PUBLIC_* env vars from the given source and validates required keys. */
 export function readAppEnv(
   chainTier: string,
+  expectedChainId: string,
   source: Readonly<Record<string, string | undefined>> = process.env
 ): Record<string, string> {
   const missing: string[] = [];
@@ -264,6 +269,12 @@ export function readAppEnv(
   if (actualTier !== chainTier) {
     throw new Error(
       `NEXT_PUBLIC_CHAIN_TIER is "${actualTier}", expected "${chainTier}" for this deployment`
+    );
+  }
+  const actualChainId = source.NEXT_PUBLIC_CHAIN_ID?.trim();
+  if (actualChainId !== expectedChainId) {
+    throw new Error(
+      `NEXT_PUBLIC_CHAIN_ID is "${actualChainId}", expected "${expectedChainId}" for this network`
     );
   }
   for (const key of OPTIONAL_APP_ENV_KEYS) {
@@ -299,7 +310,7 @@ function readSettings(command: Command): Settings {
       'MANIFEST_RELEASE_ID must be 1-63 characters: letters, digits, dot, underscore or hyphen'
     );
   }
-  const appEnv = needsImage ? readAppEnv(chainTier) : undefined;
+  const appEnv = needsImage ? readAppEnv(chainTier, NETWORKS[network].chainId) : undefined;
   // Every Manifest provider runs Fred v0.14, which SDK 0.25 still calls the opt-in pr240 mode.
   const compatibility = setting('MANIFEST_FRED_COMPATIBILITY') ?? 'pr240';
   if (compatibility !== 'v0.13' && compatibility !== 'pr240') {
@@ -578,6 +589,7 @@ type LeaseHandle = Readonly<{
   lease: BrandedLease;
   providerUrl: string;
   deployment: Deployment;
+  network: Network;
   chainTier: string;
   customDomain: string;
 }>;
@@ -591,16 +603,15 @@ export function expectedRobotsFor(
 }
 
 function checks(
-  handle: Pick<LeaseHandle, 'deployment' | 'chainTier'>,
+  handle: Pick<LeaseHandle, 'deployment' | 'network' | 'chainTier'>,
   target: 'lease' | 'custom-domain',
   release: string | undefined,
-  chainId: string | undefined,
   extra: SmokeOptions = {}
 ): SmokeOptions {
   return {
     log,
     expectedChainTier: handle.chainTier,
-    expectedChainId: chainId,
+    expectedChainId: NETWORKS[handle.network].chainId,
     expectedRelease: release,
     expectedRobots: expectedRobotsFor(handle.deployment, target),
     ...extra,
@@ -742,6 +753,32 @@ async function reportRunway(network: Network, address: string, after?: string): 
 
 // ---- commands ------------------------------------------------------------------------------
 
+function assertManifestMatchesDeployment(
+  leaseUuid: string,
+  manifest: Record<string, unknown>,
+  settings: Settings
+): void {
+  const foreign = imagesOf(manifest).filter(image => !isOurs(image, settings.repository));
+  if (foreign.length > 0) {
+    throw new Error(
+      `lease ${leaseUuid} runs ${foreign.join(', ')}, not ${settings.repository}; refusing to replace it`
+    );
+  }
+  const existingTier = envValueOf(manifest, 'NEXT_PUBLIC_CHAIN_TIER');
+  if (existingTier && existingTier !== settings.chainTier) {
+    throw new Error(
+      `lease ${leaseUuid} is configured for chain tier "${existingTier}", not "${settings.chainTier}"; refusing cross-environment update`
+    );
+  }
+  const expectedChainId = NETWORKS[settings.network].chainId;
+  const existingChainId = envValueOf(manifest, 'NEXT_PUBLIC_CHAIN_ID');
+  if (existingChainId && existingChainId !== expectedChainId) {
+    throw new Error(
+      `lease ${leaseUuid} is configured for chain ID "${existingChainId}", not "${expectedChainId}"; refusing cross-environment update`
+    );
+  }
+}
+
 async function inspect(
   client: FredClient,
   address: string,
@@ -755,6 +792,7 @@ async function inspect(
     lease,
     providerUrl: await resolveProviderUrl(client, lease.providerUuid),
     deployment: settings.deployment,
+    network: settings.network,
     chainTier: settings.chainTier,
     customDomain: settings.customDomain,
   };
@@ -762,23 +800,17 @@ async function inspect(
   const latest = history[0] ? decodeManifest(history[0]) : undefined;
   const activeRelease = history.find(r => r.status.toLowerCase() === 'active');
   const active = activeRelease ? decodeManifest(activeRelease) : undefined;
-  if (latest) {
-    const foreign = imagesOf(latest).filter(image => !isOurs(image, settings.repository));
-    if (foreign.length > 0) {
+  if (active) {
+    assertManifestMatchesDeployment(lease.uuid, active, settings);
+  } else {
+    if (latest) {
+      assertManifestMatchesDeployment(lease.uuid, latest, settings);
+    }
+    if (!pinned) {
       throw new Error(
-        `lease ${lease.uuid} runs ${foreign.join(', ')}, not ${settings.repository}; refusing to replace it`
+        `lease ${lease.uuid} has no active manifest, so it cannot be identified as ${settings.service}; set the repository variable ${DEPLOYMENTS[settings.deployment].pinVariable} to adopt it`
       );
     }
-    const existingTier = envValueOf(latest, 'NEXT_PUBLIC_CHAIN_TIER');
-    if (existingTier && existingTier !== settings.chainTier) {
-      throw new Error(
-        `lease ${lease.uuid} is configured for chain tier "${existingTier}", not "${settings.chainTier}"; refusing cross-environment update`
-      );
-    }
-  } else if (!pinned) {
-    throw new Error(
-      `lease ${lease.uuid} has no retained manifest, so it cannot be identified as ${settings.service}; set the repository variable ${DEPLOYMENTS[settings.deployment].pinVariable} to adopt it`
-    );
   }
   return { handle, shape: shapeOf(lease), active, activeRelease };
 }
@@ -804,6 +836,10 @@ export async function deployExisting(
   );
   const manifest = desiredManifest(shape, settings.image, settings.release, settings.appEnv);
   const activeDomain = customDomainOf(lease, shape);
+  const activePublicDomain =
+    activeDomain && normalizeFqdn(activeDomain) === normalizeFqdn(settings.customDomain)
+      ? normalizeFqdn(settings.customDomain)
+      : undefined;
   await output('lease_uuid', lease.uuid);
   log(
     `updating lease ${lease.uuid} via ${handle.providerUrl} (active release ${activeRelease?.version ?? 'none'})`
@@ -837,30 +873,29 @@ export async function deployExisting(
       );
     } catch (error) {
       if (indeterminate(error) || !active) throw error;
-      throw await rollBack(handle, shape, active, error);
+      throw await rollBack(handle, shape, active, error, activePublicDomain);
     }
   }
 
-  const expectedChainId = settings.appEnv.NEXT_PUBLIC_CHAIN_ID;
   let result: { url: string; version: number };
+  let publicUrl: string;
   try {
     result = await verifyActive(handle, manifest, shape, settings.image);
-    await smoke(result.url, checks(handle, 'lease', settings.release, expectedChainId));
+    await smoke(result.url, checks(handle, 'lease', settings.release));
+    publicUrl = result.url;
+    if (activePublicDomain) {
+      publicUrl = `https://${activePublicDomain}`;
+      await smoke(
+        publicUrl,
+        checks(handle, 'custom-domain', settings.release, {
+          attempts: 12,
+          delayMs: 5_000,
+        })
+      );
+    }
   } catch (error) {
     if (outcome === 'unchanged' || !active) throw error;
-    throw await rollBack(handle, shape, active, error);
-  }
-
-  let publicUrl = result.url;
-  if (activeDomain === settings.customDomain) {
-    publicUrl = `https://${activeDomain}`;
-    await smoke(
-      publicUrl,
-      checks(handle, 'custom-domain', settings.release, expectedChainId, {
-        attempts: 12,
-        delayMs: 5_000,
-      })
-    );
+    throw await rollBack(handle, shape, active, error, activePublicDomain);
   }
 
   await output('lease_url', result.url);
@@ -899,11 +934,12 @@ async function rollBack(
   handle: LeaseHandle,
   shape: Shape,
   previous: Record<string, unknown>,
-  cause: unknown
+  cause: unknown,
+  activePublicDomain?: string
 ): Promise<Error> {
   log(`update failed: ${errorText(cause)}`);
   const previousImage = imagesOf(previous)[0] ?? '';
-  const previousChainId = envValueOf(previous, 'NEXT_PUBLIC_CHAIN_ID');
+  const previousRelease = labelOf(previous);
   // An accepted update whose wait timed out may still be running; a second command would collide.
   if (!(await settled(handle))) {
     await summary(
@@ -920,10 +956,13 @@ async function rollBack(
   // new container fails to start. Re-submitting would only restart a healthy app.
   try {
     const kept = await verifyActive(handle, previous, shape, previousImage, 1);
-    await smoke(
-      kept.url,
-      checks(handle, 'lease', labelOf(previous), previousChainId, { attempts: 3 })
-    );
+    await smoke(kept.url, checks(handle, 'lease', previousRelease, { attempts: 3 }));
+    if (activePublicDomain) {
+      await smoke(
+        `https://${activePublicDomain}`,
+        checks(handle, 'custom-domain', previousRelease, { attempts: 3, delayMs: 5_000 })
+      );
+    }
     await summary(
       `### Manifest Wallet ${handle.deployment} lease update failed`,
       '',
@@ -944,10 +983,13 @@ async function rollBack(
       updateOptions(handle)
     );
     const restored = await verifyActive(handle, previous, shape, previousImage);
-    await smoke(
-      restored.url,
-      checks(handle, 'lease', labelOf(previous), previousChainId, { attempts: 12 })
-    );
+    await smoke(restored.url, checks(handle, 'lease', previousRelease, { attempts: 12 }));
+    if (activePublicDomain) {
+      await smoke(
+        `https://${activePublicDomain}`,
+        checks(handle, 'custom-domain', previousRelease, { attempts: 12, delayMs: 5_000 })
+      );
+    }
     await summary(
       `### Manifest Wallet ${handle.deployment} lease update failed and was rolled back`,
       '',
@@ -1053,11 +1095,12 @@ export async function create(
     lease,
     providerUrl: result.provider_url,
     deployment: settings.deployment,
+    network: settings.network,
     chainTier: settings.chainTier,
     customDomain: settings.customDomain,
   };
   const { url, version } = await verifyActive(handle, manifest, shape, settings.image);
-  await smoke(url, checks(handle, 'lease', settings.release, settings.appEnv.NEXT_PUBLIC_CHAIN_ID));
+  await smoke(url, checks(handle, 'lease', settings.release));
 
   const generatedHost = new URL(url).hostname;
   await output('lease_url', url);
@@ -1134,14 +1177,12 @@ export async function resume(
     lease,
     providerUrl,
     deployment: settings.deployment,
+    network: settings.network,
     chainTier: settings.chainTier,
     customDomain: settings.customDomain,
   };
   const result = await verifyActive(handle, manifest, shape, settings.image);
-  await smoke(
-    result.url,
-    checks(handle, 'lease', settings.release, settings.appEnv.NEXT_PUBLIC_CHAIN_ID)
-  );
+  await smoke(result.url, checks(handle, 'lease', settings.release));
   await output('lease_uuid', lease.uuid);
   await output('lease_url', result.url);
   await output('url', result.url);
@@ -1187,6 +1228,11 @@ export async function setDomain(
     settings,
     Boolean(settings.pinnedLease)
   );
+  if (!active) {
+    throw new Error(
+      `lease ${lease.uuid} has no active manifest; deploy the lease before claiming ${settings.customDomain}`
+    );
+  }
   const leaseUrl = urlOf(await connection(handle), shape);
   if (!leaseUrl) throw new Error(`Fred returned no generated hostname for lease ${lease.uuid}`);
   const expectedTarget = normalizeFqdn(new URL(leaseUrl).hostname);
@@ -1226,11 +1272,10 @@ export async function setDomain(
   }
 
   const publicUrl = `https://${domain}`;
-  const expectedRelease = active ? labelOf(active) : undefined;
-  const expectedChainId = active ? envValueOf(active, 'NEXT_PUBLIC_CHAIN_ID') : undefined;
+  const expectedRelease = labelOf(active);
   await smoke(
     publicUrl,
-    checks(handle, 'custom-domain', expectedRelease, expectedChainId, {
+    checks(handle, 'custom-domain', expectedRelease, {
       attempts: options.smokeAttempts ?? 36,
       delayMs: options.smokeDelayMs ?? 10_000,
     })

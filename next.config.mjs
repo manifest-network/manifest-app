@@ -13,8 +13,8 @@ const cspDirectives = [
   "manifest-src 'self'",
   "media-src 'self'",
   "worker-src 'self' blob:",
-  "img-src 'self' data: blob: https://*.liftedinit.tech https://*.liftedinit.app https://*.manifest.network https://*.walletconnect.com https://raw.githubusercontent.com https://*.web3auth.io",
-  "connect-src 'self' wss: https://*.liftedinit.tech https://*.liftedinit.app https://*.manifest.network https://*.osmosis.zone https://*.walletconnect.org https://*.walletconnect.com https://*.web3auth.io https://api.openlogin.com https://*.toruswallet.io https://api.web3modal.org https://api.github.com https://*.skip.build https://fonts.googleapis.com https://fonts.gstatic.com https://*.segment.io https://cdn.segment.com",
+  "img-src 'self' data: blob: https://*.liftedinit.tech https://*.liftedinit.app https://*.manifest.network https://*.walletconnect.com https://raw.githubusercontent.com https://*.web3auth.io https://s3.amazonaws.com/keybase_processed_uploads/",
+  "connect-src 'self' wss: https://*.liftedinit.tech https://*.liftedinit.app https://*.manifest.network https://*.osmosis.zone https://*.walletconnect.org https://*.walletconnect.com https://*.web3auth.io https://api.openlogin.com https://*.toruswallet.io https://api.web3modal.org https://api.github.com https://keybase.io https://*.skip.build https://fonts.googleapis.com https://fonts.gstatic.com https://*.segment.io https://cdn.segment.com",
   ...(isProduction ? ['upgrade-insecure-requests'] : []),
 ];
 

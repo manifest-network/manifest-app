@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  DEPLOYMENTS,
   IMAGE_REPOSITORY,
   PWR_DENOM,
   RELEASE_LABEL,
@@ -114,7 +113,8 @@ type World = {
   running: string;
   runningRelease: string | undefined;
   runningEnv: Record<string, string>;
-  healthy: (image: string) => boolean;
+  healthy: (image: string, hostname: string) => boolean;
+  smokedHosts: string[];
   updates: string[];
   deploys: number;
   domainClaims: { leaseUuid: string; customDomain: string; serviceName?: string }[];
@@ -162,6 +162,7 @@ function world(overrides: Partial<World> = {}): World {
     runningRelease: 'old-100-1',
     runningEnv: { ...TESTNET_APP_ENV },
     healthy: () => true,
+    smokedHosts: [],
     updates: [],
     deploys: 0,
     domainClaims: [],
@@ -224,7 +225,8 @@ function serveApp(w: World, customDomainIndexable = false) {
     const rest = chainRest(w, input);
     if (rest) return rest;
     const url = new URL(String(input));
-    if (!w.healthy(w.running)) return new Response('unhealthy', { status: 503 });
+    if (url.pathname === '/healthz') w.smokedHosts.push(url.hostname);
+    if (!w.healthy(w.running, url.hostname)) return new Response('unhealthy', { status: 503 });
     if (url.pathname === '/healthz') return new Response('ok\n');
     if (url.pathname === '/') {
       const headers: Record<string, string> = {
@@ -421,27 +423,40 @@ beforeEach(() => {
 });
 
 describe('wallet & env validation', () => {
-  test('checkWallet refuses empty placeholder wallet', () => {
-    expect(DEPLOYMENTS.testnet.wallet).toBe('');
-    expect(() => checkWallet('testnet', ADDR)).toThrow('not pinned yet');
+  test('checkWallet enforces pinned address independently of DEPLOYMENTS config', () => {
+    expect(() => checkWallet('testnet', ADDR, '')).toThrow('not pinned yet');
+    expect(() => checkWallet('testnet', ADDR, '   ')).toThrow('not pinned yet');
+    expect(() => checkWallet('testnet', ADDR, ADDR)).not.toThrow();
+    expect(() => checkWallet('testnet', 'manifest1other', ADDR)).toThrow('Nothing was changed');
   });
 
-  test('readAppEnv collects required + optional NEXT_PUBLIC_* and checks tier', () => {
-    const env = readAppEnv('testnet', {
+  test('readAppEnv collects required + optional NEXT_PUBLIC_* and checks tier and chain ID', () => {
+    const env = readAppEnv('testnet', 'manifest-ledger-testnet', {
       ...TESTNET_APP_ENV,
       NEXT_PUBLIC_EXPLORER_URL: 'https://testnet.manifest.explorers.guru/',
       NEXT_PUBLIC_LEAP_DEEPLINK: 'https://ignored.example',
       UNRELATED: 'ignored',
     });
     expect(env.NEXT_PUBLIC_CHAIN_TIER).toBe('testnet');
+    expect(env.NEXT_PUBLIC_CHAIN_ID).toBe('manifest-ledger-testnet');
     expect(env.NEXT_PUBLIC_EXPLORER_URL).toBe('https://testnet.manifest.explorers.guru/');
     expect(env).not.toHaveProperty('NEXT_PUBLIC_LEAP_DEEPLINK');
     expect(env).not.toHaveProperty('UNRELATED');
 
-    expect(() => readAppEnv('mainnet', TESTNET_APP_ENV)).toThrow('expected "mainnet"');
-    expect(() => readAppEnv('testnet', { NEXT_PUBLIC_CHAIN_TIER: 'testnet' })).toThrow(
-      'Missing required runtime environment variables'
+    expect(() => readAppEnv('mainnet', 'manifest-ledger-mainnet', TESTNET_APP_ENV)).toThrow(
+      'expected "mainnet"'
     );
+    expect(() =>
+      readAppEnv('mainnet', 'manifest-ledger-mainnet', {
+        ...TESTNET_APP_ENV,
+        NEXT_PUBLIC_CHAIN_TIER: 'mainnet',
+      })
+    ).toThrow(
+      'NEXT_PUBLIC_CHAIN_ID is "manifest-ledger-testnet", expected "manifest-ledger-mainnet"'
+    );
+    expect(() =>
+      readAppEnv('testnet', 'manifest-ledger-testnet', { NEXT_PUBLIC_CHAIN_TIER: 'testnet' })
+    ).toThrow('Missing required runtime environment variables');
   });
 
   test('expectedRobotsFor only allows indexing for mainnet on its custom domain', () => {
@@ -508,12 +523,131 @@ describe('deploy, rollback, create, resume, topup', () => {
     expect(w.updates).toHaveLength(0);
   });
 
+  test('refuses cross-environment update even when a newer failed release has the requested tier', async () => {
+    const mainnetEnv = {
+      ...TESTNET_APP_ENV,
+      NEXT_PUBLIC_CHAIN_TIER: 'mainnet',
+      NEXT_PUBLIC_CHAIN_ID: 'manifest-ledger-mainnet',
+    };
+    const w = world({
+      releases: [
+        {
+          version: 2,
+          status: 'failed',
+          manifest: encode(stack(NEW, 'failed-150-1', TESTNET_APP_ENV)),
+          image: 'stack',
+          created_at: '',
+        },
+        {
+          version: 1,
+          status: 'active',
+          manifest: encode(stack(OLD, 'old-100-1', mainnetEnv)),
+          image: 'stack',
+          created_at: '',
+        },
+      ],
+    });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
+    ).rejects.toThrow('configured for chain tier "mainnet", not "testnet"');
+    expect(w.updates).toHaveLength(0);
+
+    await expect(
+      setDomain(client(w), ADDR, SETTINGS, {
+        resolveCname: async () => [LEASE_FQDN],
+        smokeAttempts: 1,
+        smokeDelayMs: 0,
+      })
+    ).rejects.toThrow('configured for chain tier "mainnet", not "testnet"');
+    expect(w.domainClaims).toHaveLength(0);
+  });
+
+  test('refuses active foreign-repo lease even when a newer failed release uses our repo', async () => {
+    const w = world({
+      releases: [
+        {
+          version: 2,
+          status: 'failed',
+          manifest: encode(stack(NEW, 'failed-150-1')),
+          image: 'stack',
+          created_at: '',
+        },
+        {
+          version: 1,
+          status: 'active',
+          manifest: encode(stack('ghcr.io/other/app@sha256:' + 'c'.repeat(64), 'old-100-1')),
+          image: 'stack',
+          created_at: '',
+        },
+      ],
+    });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
+    ).rejects.toThrow('refusing to replace it');
+    expect(w.updates).toHaveLength(0);
+  });
+
+  test('requires lease pin to adopt a lease with no active manifest', async () => {
+    const w = world({ releases: [] });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
+    ).rejects.toThrow('has no active manifest');
+    expect(w.updates).toHaveLength(0);
+
+    await deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, {
+      ...SETTINGS,
+      pinnedLease: LEASE_UUID,
+    });
+    expect(w.updates).toHaveLength(1);
+    expect(w.running).toBe(NEW);
+  });
+
   test('rolls back to the previous manifest when the new image fails smoke checks', async () => {
     const w = world({ healthy: img => img === OLD });
     serveApp(w);
     await expect(
       deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
     ).rejects.toThrow('previous release restored and serving');
+    expect(w.updates).toHaveLength(2);
+    expect(w.running).toBe(OLD);
+  });
+
+  test('rolls back and re-verifies the custom domain when public-domain smoke fails for the new image', async () => {
+    const domain = 'testnet-wallet.manifest.network';
+    const leaseWithDomain = makeLease(LEASE_UUID, SERVICE, domain);
+    const w = world({
+      customDomain: domain,
+      leases: { [LeaseState.LEASE_STATE_ACTIVE]: [leaseWithDomain] },
+      // Lease URL passes for both images, but custom domain fails (503) for NEW and recovers on OLD.
+      healthy: (img, host) => host !== domain || img === OLD,
+    });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, leaseWithDomain as never, SETTINGS)
+    ).rejects.toThrow('previous release restored and serving');
+    expect(w.updates).toHaveLength(2);
+    expect(w.running).toBe(OLD);
+    // Custom domain was verified again after restoring OLD (last host smoked).
+    expect(w.smokedHosts.at(-1)).toBe(domain);
+  });
+
+  test('reports CRITICAL if the custom domain still fails after rolling back', async () => {
+    const domain = 'testnet-wallet.manifest.network';
+    const leaseWithDomain = makeLease(LEASE_UUID, SERVICE, domain);
+    const w = world({
+      customDomain: domain,
+      leases: { [LeaseState.LEASE_STATE_ACTIVE]: [leaseWithDomain] },
+      healthy: (_img, host) => host !== domain,
+    });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, leaseWithDomain as never, SETTINGS)
+    ).rejects.toThrow(
+      'CRITICAL: update failed and the previous release could not be verified after rollback'
+    );
     expect(w.updates).toHaveLength(2);
     expect(w.running).toBe(OLD);
   });
@@ -615,6 +749,20 @@ describe('set-domain', () => {
       },
     ]);
     expect(readFileSync(process.env.GITHUB_OUTPUT!, 'utf8')).toContain('outcome=domain-verified');
+  });
+
+  test('refuses to claim a custom domain when the lease has no active manifest', async () => {
+    const w = world({ releases: [] });
+    serveApp(w);
+    await expect(
+      setDomain(
+        client(w),
+        ADDR,
+        { ...SETTINGS, pinnedLease: LEASE_UUID },
+        { resolveCname: async () => [LEASE_FQDN], smokeAttempts: 1, smokeDelayMs: 0 }
+      )
+    ).rejects.toThrow('has no active manifest; deploy the lease before claiming');
+    expect(w.domainClaims).toHaveLength(0);
   });
 
   test('is idempotent when the lease already claims the custom domain', async () => {
