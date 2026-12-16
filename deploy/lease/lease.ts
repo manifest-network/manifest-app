@@ -765,16 +765,16 @@ function assertManifestMatchesDeployment(
     );
   }
   const existingTier = envValueOf(manifest, 'NEXT_PUBLIC_CHAIN_TIER');
-  if (existingTier && existingTier !== settings.chainTier) {
+  if (existingTier !== settings.chainTier) {
     throw new Error(
-      `lease ${leaseUuid} is configured for chain tier "${existingTier}", not "${settings.chainTier}"; refusing cross-environment update`
+      `lease ${leaseUuid} has NEXT_PUBLIC_CHAIN_TIER=${existingTier ? `"${existingTier}"` : '(missing)'}, expected "${settings.chainTier}"; refusing cross-environment update`
     );
   }
   const expectedChainId = NETWORKS[settings.network].chainId;
   const existingChainId = envValueOf(manifest, 'NEXT_PUBLIC_CHAIN_ID');
-  if (existingChainId && existingChainId !== expectedChainId) {
+  if (existingChainId !== expectedChainId) {
     throw new Error(
-      `lease ${leaseUuid} is configured for chain ID "${existingChainId}", not "${expectedChainId}"; refusing cross-environment update`
+      `lease ${leaseUuid} has NEXT_PUBLIC_CHAIN_ID=${existingChainId ? `"${existingChainId}"` : '(missing)'}, expected "${expectedChainId}"; refusing cross-environment update`
     );
   }
 }
@@ -953,15 +953,35 @@ async function rollBack(
     );
   }
   // Fred refuses a bad update before touching the container, and restores the previous one when the
-  // new container fails to start. Re-submitting would only restart a healthy app.
+  // new container fails to start. Re-submitting would only restart a healthy app. Keep the public
+  // domain check outside this catch so a routing outage never triggers a redundant rollback.
+  let kept: { url: string; version: number } | undefined;
   try {
-    const kept = await verifyActive(handle, previous, shape, previousImage, 1);
-    await smoke(kept.url, checks(handle, 'lease', previousRelease, { attempts: 3 }));
+    const candidate = await verifyActive(handle, previous, shape, previousImage, 1);
+    await smoke(candidate.url, checks(handle, 'lease', previousRelease, { attempts: 3 }));
+    kept = candidate;
+  } catch {
+    log('the previous release is not serving; restoring its manifest');
+  }
+  if (kept) {
     if (activePublicDomain) {
-      await smoke(
-        `https://${activePublicDomain}`,
-        checks(handle, 'custom-domain', previousRelease, { attempts: 3, delayMs: 5_000 })
-      );
+      try {
+        await smoke(
+          `https://${activePublicDomain}`,
+          checks(handle, 'custom-domain', previousRelease, { attempts: 3, delayMs: 5_000 })
+        );
+      } catch (domainError) {
+        await summary(
+          `### CRITICAL: Manifest Wallet ${handle.deployment} lease update failed; previous release is running on the lease but ${activePublicDomain} failed verification`,
+          '',
+          `The lease still runs \`${previousImage}\` (Fred version ${kept.version}) at ${kept.url}, so no redundant rollback was sent. Check DNS/TLS routing for \`${activePublicDomain}\` (docs/deployment/fred.md, Operations).`
+        );
+        return new AggregateError(
+          [cause, domainError],
+          `CRITICAL: update failed; previous release (${previousImage}) is still healthy on the lease, so no rollback was sent, but https://${activePublicDomain} failed verification`,
+          { cause: domainError }
+        );
+      }
     }
     await summary(
       `### Manifest Wallet ${handle.deployment} lease update failed`,
@@ -974,8 +994,6 @@ async function rollBack(
         cause,
       }
     );
-  } catch {
-    log('the previous release is not serving; restoring its manifest');
   }
   try {
     await handle.client.updateApp(

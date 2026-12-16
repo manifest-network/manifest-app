@@ -519,7 +519,7 @@ describe('deploy, rollback, create, resume, topup', () => {
     serveApp(w);
     await expect(
       deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
-    ).rejects.toThrow('configured for chain tier "mainnet", not "testnet"');
+    ).rejects.toThrow('NEXT_PUBLIC_CHAIN_TIER="mainnet", expected "testnet"');
     expect(w.updates).toHaveLength(0);
   });
 
@@ -550,7 +550,7 @@ describe('deploy, rollback, create, resume, topup', () => {
     serveApp(w);
     await expect(
       deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
-    ).rejects.toThrow('configured for chain tier "mainnet", not "testnet"');
+    ).rejects.toThrow('NEXT_PUBLIC_CHAIN_TIER="mainnet", expected "testnet"');
     expect(w.updates).toHaveLength(0);
 
     await expect(
@@ -559,8 +559,56 @@ describe('deploy, rollback, create, resume, topup', () => {
         smokeAttempts: 1,
         smokeDelayMs: 0,
       })
-    ).rejects.toThrow('configured for chain tier "mainnet", not "testnet"');
+    ).rejects.toThrow('NEXT_PUBLIC_CHAIN_TIER="mainnet", expected "testnet"');
     expect(w.domainClaims).toHaveLength(0);
+  });
+
+  test('refuses updates and domain claims when active manifest is missing or blank on tier or chain ID', async () => {
+    const cases: { name: string; env: Record<string, string>; expectedError: string }[] = [
+      {
+        name: 'missing tier',
+        env: { ...TESTNET_APP_ENV, NEXT_PUBLIC_CHAIN_TIER: '' },
+        expectedError: 'NEXT_PUBLIC_CHAIN_TIER=(missing), expected "testnet"',
+      },
+      {
+        name: 'missing chain ID',
+        env: { ...TESTNET_APP_ENV, NEXT_PUBLIC_CHAIN_ID: '   ' },
+        expectedError: 'NEXT_PUBLIC_CHAIN_ID=(missing), expected "manifest-ledger-testnet"',
+      },
+      {
+        name: 'both omitted',
+        env: { NEXT_PUBLIC_CHAIN: 'manifesttestnet' },
+        expectedError: 'NEXT_PUBLIC_CHAIN_TIER=(missing), expected "testnet"',
+      },
+    ];
+
+    for (const c of cases) {
+      const w = world({
+        releases: [
+          {
+            version: 1,
+            status: 'active',
+            manifest: encode(stack(OLD, 'old-100-1', c.env)),
+            image: 'stack',
+            created_at: '',
+          },
+        ],
+      });
+      serveApp(w);
+      await expect(
+        deployExisting(client(w), ADDR, makeLease(LEASE_UUID) as never, SETTINGS)
+      ).rejects.toThrow(c.expectedError);
+      expect(w.updates).toHaveLength(0);
+
+      await expect(
+        setDomain(client(w), ADDR, SETTINGS, {
+          resolveCname: async () => [LEASE_FQDN],
+          smokeAttempts: 1,
+          smokeDelayMs: 0,
+        })
+      ).rejects.toThrow(c.expectedError);
+      expect(w.domainClaims).toHaveLength(0);
+    }
   });
 
   test('refuses active foreign-repo lease even when a newer failed release uses our repo', async () => {
@@ -632,6 +680,27 @@ describe('deploy, rollback, create, resume, topup', () => {
     expect(w.running).toBe(OLD);
     // Custom domain was verified again after restoring OLD (last host smoked).
     expect(w.smokedHosts.at(-1)).toBe(domain);
+  });
+
+  test('does not send a redundant rollback when Fred rejected the update and only the public domain is down', async () => {
+    const domain = 'testnet-wallet.manifest.network';
+    const leaseWithDomain = makeLease(LEASE_UUID, SERVICE, domain);
+    const w = world({
+      customDomain: domain,
+      leases: { [LeaseState.LEASE_STATE_ACTIVE]: [leaseWithDomain] },
+      failFirstUpdate: ManifestMCPErrorCode.MAINTENANCE_REQUEST_FAILED,
+      // Previous release stays active and healthy on the lease URL; only the public domain returns 503.
+      healthy: (_img, host) => host !== domain,
+    });
+    serveApp(w);
+    await expect(
+      deployExisting(client(w), ADDR, leaseWithDomain as never, SETTINGS)
+    ).rejects.toThrow(
+      `previous release (${OLD}) is still healthy on the lease, so no rollback was sent, but https://${domain} failed verification`
+    );
+    // Only the original rejected update was attempted; no second updateApp() was sent.
+    expect(w.updates).toHaveLength(1);
+    expect(w.running).toBe(OLD);
   });
 
   test('reports CRITICAL if the custom domain still fails after rolling back', async () => {
