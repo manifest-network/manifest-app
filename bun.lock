@@ -37,7 +37,7 @@
         "axios": "1.22.0",
         "babel-plugin-glsl": "1.0.0",
         "bech32": "2.0.0",
-        "chain-registry": "1.69.731",
+        "chain-registry": "1.69.732",
         "cosmjs-types": "0.9.0",
         "cosmos-kit": "2.29.1",
         "country-flag-icons": "1.6.20",
@@ -2139,7 +2139,7 @@
 
     "chai": ["chai@6.3.0", "", {}, "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg=="],
 
-    "chain-registry": ["chain-registry@1.69.731", "", { "dependencies": { "@chain-registry/types": "^0.50.450" } }, "sha512-UCVnm5TizxTg69Rg0QKO8FCQYeXvDFEWaRsR/UP80KuDl0q93/BuIv71dodQKRk/UKD4j9DcrsTlKum1FyrYhg=="],
+    "chain-registry": ["chain-registry@1.69.732", "", { "dependencies": { "@chain-registry/types": "^0.50.451" } }, "sha512-un5IrJ4AuODDjWodP64jA2arxb+V92SpOdOzk0n33SROFttCC6n0sE8mnjLl32nX/qwcjRhxKODQao/QToDxZQ=="],
 
     "chalk": ["chalk@4.1.2", "", { "dependencies": { "ansi-styles": "^4.1.0", "supports-color": "^7.1.0" } }, "sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA=="],
 
