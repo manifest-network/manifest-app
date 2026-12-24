@@ -50,7 +50,7 @@
         "next": "15.5.29",
         "obscenity": "0.4.6",
         "octokit": "5.0.7",
-        "parse-duration": "2.1.11",
+        "parse-duration": "2.2.0",
         "postcss": "8.5.34",
         "pretty-format": "29.7.0",
         "qrcode": "1.5.4",
@@ -3209,7 +3209,7 @@
 
     "parse-asn1": ["parse-asn1@5.1.9", "", { "dependencies": { "asn1.js": "^4.10.1", "browserify-aes": "^1.2.0", "evp_bytestokey": "^1.0.3", "pbkdf2": "^3.1.5", "safe-buffer": "^5.2.1" } }, "sha512-fIYNuZ/HastSb80baGOuPRo1O9cf4baWw5WsAp7dBuUzeTD/BoaG8sVTdlPFksBE2lF21dN+A1AnrpIjSWqHHg=="],
 
-    "parse-duration": ["parse-duration@2.1.11", "", {}, "sha512-Z1Njr25ZXSDXdN6u5s2rtnn4khB/Yc+/p0kWhJFnvCWJhDsf5hAv7AO0xMa/nF7uafwwi2JxIp6TGx9CTX4diQ=="],
+    "parse-duration": ["parse-duration@2.2.0", "", {}, "sha512-4wbsKrW1TKF15ylX+2zj4H0ZMvxxq30TdB7CLj1aJ3M7LXhHU+sYzQsjZ7Im1tyzX7V4w+O/C8FpRE5l2wdHew=="],
 
     "parse-entities": ["parse-entities@2.0.0", "", { "dependencies": { "character-entities": "^1.0.0", "character-entities-legacy": "^1.0.0", "character-reference-invalid": "^1.0.0", "is-alphanumerical": "^1.0.0", "is-decimal": "^1.0.0", "is-hexadecimal": "^1.0.0" } }, "sha512-kkywGpCcRYhqQIchaWqZ875wzpS/bMKhz5HnN3p7wveJTkTtyAB/AlnS0f8DFSqYW1T82t6yEAkEcB+A1I3MbQ=="],
 

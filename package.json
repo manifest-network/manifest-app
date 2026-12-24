@@ -94,7 +94,7 @@
     "next": "15.5.29",
     "obscenity": "0.4.6",
     "octokit": "5.0.7",
-    "parse-duration": "2.1.11",
+    "parse-duration": "2.2.0",
     "postcss": "8.5.34",
     "pretty-format": "29.7.0",
     "qrcode": "1.5.4",
